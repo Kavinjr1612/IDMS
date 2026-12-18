@@ -12,7 +12,7 @@ interface BeatWithSalesman extends Beat {
 export default function BeatsPage() {
   const supabase = useMemo(() => createClient(), []);
   const [beats, setBeats] = useState<BeatWithSalesman[]>([]);
-  const [salesmen, setSalesmen] = useState<Profile[]>([]);
+  const [staff, setStaff] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [name, setName] = useState("");
@@ -32,12 +32,12 @@ export default function BeatsPage() {
       supabase
         .from("profiles")
         .select("*")
-        .eq("role", "salesman")
         .eq("is_active", true)
+        .order("role")
         .order("full_name"),
     ]);
     setBeats((bRes.data as unknown as BeatWithSalesman[] | null) ?? []);
-    setSalesmen((sRes.data as Profile[] | null) ?? []);
+    setStaff((sRes.data as Profile[] | null) ?? []);
     setLoading(false);
   }
 
@@ -125,11 +125,13 @@ export default function BeatsPage() {
               className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
             >
               <option value="">-- Unassigned --</option>
-              {salesmen.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.full_name}
-                </option>
-              ))}
+              {staff
+                .filter((s) => s.role === "salesman")
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.full_name}
+                  </option>
+                ))}
             </select>
           </div>
           <button
@@ -180,6 +182,85 @@ export default function BeatsPage() {
                     </td>
                     <td className="px-gutter-lg py-gutter-md text-body-sm text-on-surface-muted">
                       {b.salesman?.full_name || "Unassigned"}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </section>
+
+        {/* Registered Users & Field Salesmen */}
+        <section className="bg-surface border border-outline-subtle rounded-md shadow-sm overflow-hidden">
+          <div className="px-gutter-lg py-gutter-md border-b border-outline-subtle flex items-center justify-between">
+            <div>
+              <h2 className="font-title text-title-md text-on-surface">
+                Registered Users &amp; Field Salesmen
+              </h2>
+              <p className="font-body text-body-sm text-on-surface-subtle">
+                Active Owner, Billing Desk, and Salesman accounts in Supabase
+              </p>
+            </div>
+            <span className="font-label text-label-sm text-primary tabular-nums">
+              {staff.length} active users
+            </span>
+          </div>
+          <table className="w-full text-left border-collapse">
+            <thead className="bg-surface-subtle border-b border-outline-subtle">
+              <tr>
+                <th className="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-muted">
+                  Full Name
+                </th>
+                <th className="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-muted">
+                  Role
+                </th>
+                <th className="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-muted">
+                  Territory
+                </th>
+                <th className="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-muted">
+                  Phone
+                </th>
+                <th className="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-muted">
+                  Status
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-outline-subtle">
+              {staff.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-gutter-lg py-gutter-xl text-center text-body-sm">
+                    {loading ? "Loading users..." : "No active users found."}
+                  </td>
+                </tr>
+              ) : (
+                staff.map((u) => (
+                  <tr key={u.id} className="hover:bg-surface-canvas">
+                    <td className="px-gutter-lg py-gutter-md font-title text-title-sm text-on-surface">
+                      {u.full_name}
+                    </td>
+                    <td className="px-gutter-lg py-gutter-md">
+                      <span
+                        className={`inline-flex px-gutter-sm py-0.5 rounded-full font-label text-label-sm ${
+                          u.role === "owner"
+                            ? "bg-primary-container text-on-primary-container"
+                            : u.role === "billing_clerk"
+                              ? "bg-warning-container text-on-warning-container"
+                              : "bg-success-container text-on-success-container"
+                        }`}
+                      >
+                        {u.role}
+                      </span>
+                    </td>
+                    <td className="px-gutter-lg py-gutter-md font-mono text-mono-sm">
+                      {u.territory_code || "—"}
+                    </td>
+                    <td className="px-gutter-lg py-gutter-md text-body-sm tabular-nums">
+                      {u.phone || "—"}
+                    </td>
+                    <td className="px-gutter-lg py-gutter-md">
+                      <span className="inline-flex px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">
+                        {u.is_active ? "Active" : "Inactive"}
+                      </span>
                     </td>
                   </tr>
                 ))
