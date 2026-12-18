@@ -1,0 +1,334 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IDMS Field App — Record Collection</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'deep-blue': '#1E3A8A',
+        'on-deep-blue': '#FFFFFF',
+        'canvas-gray': '#F1F5F9',
+        'on-canvas-gray': '#0F172A',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#1E3A8A',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#DBEAFE',
+        'light-on-primary-container': '#1E3A8A',
+        'light-secondary': '#555D7E',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#D0D8FF',
+        'light-on-secondary-container': '#111A37',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F1F5F9',
+        'light-on-background': '#0F172A',
+        'light-surface': '#F1F5F9',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#EAEEF2',
+        'light-surface-container-high': '#E4E9ED',
+        'light-surface-container-highest': '#DFE3E7',
+        'light-on-surface': '#0F172A',
+        'light-on-surface-variant': '#334155',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#CBD5E1',
+        'dark-primary': '#B6C4FF',
+        'dark-on-primary': '#05297A',
+        'dark-primary-container': '#1E3A8A',
+        'dark-on-primary-container': '#DBEAFE',
+        'dark-secondary': '#BDC5EB',
+        'dark-on-secondary': '#262F4D',
+        'dark-secondary-container': '#3D4565',
+        'dark-on-secondary-container': '#DCE1FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0F1417',
+        'dark-on-background': '#F1F5F9',
+        'dark-surface': '#0F1417',
+        'dark-surface-container-lowest': '#0A0F12',
+        'dark-surface-container-low': '#171C1F',
+        'dark-surface-container': '#1B2023',
+        'dark-surface-container-high': '#262B2E',
+        'dark-surface-container-highest': '#313539',
+        'dark-on-surface': '#F1F5F9',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#8F909D',
+        'dark-outline-variant': '#334155',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '20px',
+        'page-margin': '16px',
+        'touch-target': '48px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-metric': ['18px', { lineHeight: '24px', letterSpacing: '-0.25px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'tap-feedback': '100ms',
+        'sheet-enter': '200ms',
+      },
+      transitionDelay: {
+        'tap-feedback': '0ms',
+        'sheet-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap-feedback': 'ease-out',
+        'sheet-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-light-surface flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Deep Blue Top Bar -->
+    <header class="sticky top-0 z-30 bg-deep-blue text-on-deep-blue px-page-margin py-gutter-sm flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-xs">
+        <a href="../home/IdmsFieldHome.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Back to Today&#39;s Beat" class="min-h-touch-target min-w-touch-target rounded-full text-on-deep-blue inline-flex items-center justify-center transition-opacity duration-tap-feedback ease-tap-feedback active:opacity-80">
+          <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">arrow_back</span>
+        </a>
+        <h1 class="font-headline text-headline-lg-mobile text-on-deep-blue" data-design-text-token="headline-lg-mobile">Record Collection</h1>
+      </div>
+
+      <span class="px-gutter-sm py-gutter-xs rounded-full bg-light-primary-container text-light-on-primary-container inline-flex items-center gap-gutter-xs shrink-0">
+        <span class="material-symbols-outlined text-body-md" aria-hidden="true">offline_pin</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Offline Safe</span>
+      </span>
+    </header>
+
+    <!-- Main Form Content -->
+    <main class="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-lg pb-24">
+
+      <!-- Shop Name & Total Outstanding Balance Card -->
+      <!-- COMPONENT: card-elevated -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex items-center justify-between gap-gutter-md">
+        <div class="flex flex-col gap-gutter-xs">
+          <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Sri Murugan Stores</h2>
+          <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Opp. Bus Stand, Perundurai Rd</p>
+        </div>
+        <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="px-gutter-md py-gutter-sm rounded-full bg-light-error-container text-light-on-error-container inline-flex items-center shrink-0 tabular-nums">
+          <span class="font-label text-label-md" data-design-text-token="label-md">Total Due: ₹18,500</span>
+        </span>
+      </article>
+
+      <!-- Large Numeric Input for Amount Received -->
+      <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+        <label for="amount-received" class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">Amount Received (₹)</label>
+        <div class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-surface-container-low border-2 border-light-outline-variant focus-within:border-light-primary">
+          <span class="font-mono text-display-lg-mobile text-light-on-surface-variant" data-design-text-token="display-lg-mobile">₹</span>
+          <input id="amount-received" type="number" inputmode="decimal" min="0" step="1" value="8500" placeholder="0" class="w-full min-h-touch-target bg-transparent border-0 p-0 font-mono text-display-lg-mobile text-light-on-surface tabular-nums focus:ring-0">
+        </div>
+      </section>
+
+      <!-- Payment Mode Selector (4 Large Selectable Tiles) -->
+      <section class="flex flex-col gap-gutter-sm" aria-label="Payment mode">
+        <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Payment Mode</h2>
+        <div class="grid grid-cols-2 gap-gutter-sm" role="radiogroup" aria-label="Select payment mode">
+          <button type="button" data-mode="Cash" aria-checked="true" role="radio" class="mode-tile min-h-touch-target p-gutter-md rounded-md border-2 border-light-primary bg-light-primary-container text-light-on-primary-container flex items-center gap-gutter-sm transition-colors duration-tap-feedback ease-tap-feedback">
+            <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">payments</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Cash</span>
+          </button>
+
+          <button type="button" data-mode="UPI" aria-checked="false" role="radio" class="mode-tile min-h-touch-target p-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface flex items-center gap-gutter-sm transition-colors duration-tap-feedback ease-tap-feedback">
+            <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">qr_code_2</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">UPI</span>
+          </button>
+
+          <button type="button" data-mode="Cheque" aria-checked="false" role="radio" class="mode-tile min-h-touch-target p-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface flex items-center gap-gutter-sm transition-colors duration-tap-feedback ease-tap-feedback">
+            <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">receipt_long</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Cheque</span>
+          </button>
+
+          <button type="button" data-mode="Bank Transfer" aria-checked="false" role="radio" class="mode-tile min-h-touch-target p-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface flex items-center gap-gutter-sm transition-colors duration-tap-feedback ease-tap-feedback">
+            <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">account_balance</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Bank Transfer</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Optional Link to Invoice Checklist -->
+      <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md" aria-label="Link to Invoice">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Link to Invoice</h2>
+          <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Optional</span>
+        </div>
+
+        <div class="flex flex-col gap-gutter-sm">
+          <label class="min-h-touch-target p-gutter-md rounded border border-light-primary bg-light-primary-container text-light-on-primary-container flex items-center justify-between gap-gutter-sm cursor-pointer">
+            <div class="flex items-center gap-gutter-md">
+              <input type="checkbox" checked class="invoice-check w-5 h-5 rounded text-light-primary border-light-outline focus:ring-light-primary" data-amount="8500">
+              <div class="flex flex-col">
+                <span class="font-label text-label-md tabular-nums" data-design-text-token="label-md">INV-2026-4108</span>
+                <span class="font-body text-body-md text-light-on-primary-container tabular-nums" data-design-text-token="body-md">12 Dec 2026</span>
+              </div>
+            </div>
+            <span class="font-mono text-title-md tabular-nums" data-design-text-token="title-md">₹8,500</span>
+          </label>
+
+          <label class="min-h-touch-target p-gutter-md rounded border border-light-outline-variant bg-light-surface-container-low text-light-on-surface flex items-center justify-between gap-gutter-sm cursor-pointer">
+            <div class="flex items-center gap-gutter-md">
+              <input type="checkbox" class="invoice-check w-5 h-5 rounded text-light-primary border-light-outline focus:ring-light-primary" data-amount="6200">
+              <div class="flex flex-col">
+                <span class="font-label text-label-md tabular-nums" data-design-text-token="label-md">INV-2026-3984</span>
+                <span class="font-body text-body-md text-light-on-surface-variant tabular-nums" data-design-text-token="body-md">05 Dec 2026</span>
+              </div>
+            </div>
+            <span class="font-mono text-title-md tabular-nums" data-design-text-token="title-md">₹6,200</span>
+          </label>
+
+          <label class="min-h-touch-target p-gutter-md rounded border border-light-outline-variant bg-light-surface-container-low text-light-on-surface flex items-center justify-between gap-gutter-sm cursor-pointer">
+            <div class="flex items-center gap-gutter-md">
+              <input type="checkbox" class="invoice-check w-5 h-5 rounded text-light-primary border-light-outline focus:ring-light-primary" data-amount="3800">
+              <div class="flex flex-col">
+                <span class="font-label text-label-md tabular-nums" data-design-text-token="label-md">INV-2026-3812</span>
+                <span class="font-body text-body-md text-light-on-surface-variant tabular-nums" data-design-text-token="body-md">24 Nov 2026</span>
+              </div>
+            </div>
+            <span class="font-mono text-title-md tabular-nums" data-design-text-token="title-md">₹3,800</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Notes / UPI Reference Input -->
+      <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+        <label for="reference-notes" class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Notes / UPI Reference</label>
+        <input id="reference-notes" type="text" placeholder="Enter UPI Ref ID, Cheque #, or remarks..." class="w-full min-h-touch-target px-gutter-md py-gutter-sm rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+      </section>
+
+      <!-- Confirmation Banner (Hidden by default) -->
+      <div id="collection-saved-toast" hidden role="status" aria-live="polite" class="px-gutter-lg py-gutter-md rounded-md bg-success-container text-on-success-container border border-success flex items-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">check_circle</span>
+        <span class="font-label text-label-md" data-design-text-token="label-md">Collection saved offline. Ready to sync when online.</span>
+      </div>
+
+    </main>
+
+    <!-- Full-Width Sticky Primary Bottom Action -->
+    <footer class="sticky bottom-0 z-30 bg-light-surface-container-lowest border-t border-light-outline-variant px-page-margin py-gutter-md">
+      <!-- COMPONENT: button-primary -->
+      <button id="save-collection-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full min-h-touch-target px-gutter-lg py-gutter-md rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-sm transition-opacity duration-tap-feedback ease-tap-feedback active:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">verified_user</span>
+        <span data-design-text-token="label-lg">Save Collection (Offline Safe)</span>
+      </button>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      var modeTiles = document.querySelectorAll('.mode-tile');
+      var invoiceChecks = document.querySelectorAll('.invoice-check');
+      var amountInput = document.getElementById('amount-received');
+      var saveBtn = document.getElementById('save-collection-btn');
+      var toast = document.getElementById('collection-saved-toast');
+
+      modeTiles.forEach(function (tile) {
+        tile.addEventListener('click', function () {
+          modeTiles.forEach(function (t) {
+            var selected = t === tile;
+            t.setAttribute('aria-checked', selected ? 'true' : 'false');
+            t.className = selected
+              ? 'mode-tile min-h-touch-target p-gutter-md rounded-md border-2 border-light-primary bg-light-primary-container text-light-on-primary-container flex items-center gap-gutter-sm transition-colors duration-tap-feedback ease-tap-feedback'
+              : 'mode-tile min-h-touch-target p-gutter-md rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface flex items-center gap-gutter-sm transition-colors duration-tap-feedback ease-tap-feedback';
+          });
+        });
+      });
+
+      invoiceChecks.forEach(function (checkbox) {
+        checkbox.addEventListener('change', function () {
+          var row = checkbox.closest('label');
+          if (checkbox.checked) {
+            row.className = 'min-h-touch-target p-gutter-md rounded border border-light-primary bg-light-primary-container text-light-on-primary-container flex items-center justify-between gap-gutter-sm cursor-pointer';
+          } else {
+            row.className = 'min-h-touch-target p-gutter-md rounded border border-light-outline-variant bg-light-surface-container-low text-light-on-surface flex items-center justify-between gap-gutter-sm cursor-pointer';
+          }
+          var total = 0;
+          invoiceChecks.forEach(function (cb) {
+            if (cb.checked) {
+              total += parseInt(cb.getAttribute('data-amount'), 10) || 0;
+            }
+          });
+          if (total > 0) {
+            amountInput.value = String(total);
+          }
+        });
+      });
+
+      if (saveBtn && toast) {
+        saveBtn.addEventListener('click', function () {
+          toast.hidden = false;
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

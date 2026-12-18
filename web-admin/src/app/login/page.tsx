@@ -1,0 +1,105 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+
+export default function LoginPage() {
+  const router = useRouter();
+  const supabase = useMemo(() => createClient(), []);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      const { error: signInErr } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (signInErr) {
+        setError(signInErr.message);
+        return;
+      }
+      router.push("/");
+      router.refresh();
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-surface-canvas flex items-center justify-center p-gutter-xl">
+      <div className="w-full max-w-md bg-surface border border-outline-subtle rounded-md p-gutter-xl shadow-sm flex flex-col gap-gutter-lg">
+        <div className="flex items-center gap-gutter-md">
+          <div className="w-10 h-10 rounded bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+              inventory_2
+            </span>
+          </div>
+          <div>
+            <h1 className="font-headline text-headline-md text-on-surface">
+              IDMS Office Desk
+            </h1>
+            <p className="font-body text-body-sm text-on-surface-subtle">
+              Sign in with your Owner or Billing Clerk account
+            </p>
+          </div>
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="px-gutter-md py-gutter-sm rounded bg-danger-container text-on-danger-container font-body text-body-sm"
+          >
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="email" className="font-label text-label-md text-on-surface-muted">
+              Email Address
+            </label>
+            <input
+              id="email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="owner@distributor.in"
+              className="w-full px-gutter-md py-gutter-sm bg-surface-canvas border border-outline-subtle rounded text-body-md text-on-surface focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+            />
+          </div>
+
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="password" className="font-label text-label-md text-on-surface-muted">
+              Password
+            </label>
+            <input
+              id="password"
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              className="w-full px-gutter-md py-gutter-sm bg-surface-canvas border border-outline-subtle rounded text-body-md text-on-surface focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="mt-gutter-sm w-full inline-flex items-center justify-center gap-gutter-sm bg-primary hover:bg-primary-hover text-on-primary px-gutter-lg py-gutter-sm rounded font-label text-label-lg transition-colors duration-state-change disabled:opacity-60"
+          >
+            {loading ? "Signing in..." : "Sign In"}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

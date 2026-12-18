@@ -1,0 +1,429 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IDMS Field App — Today&#39;s Beat</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'deep-blue': '#1E3A8A',
+        'on-deep-blue': '#FFFFFF',
+        'canvas-gray': '#F1F5F9',
+        'on-canvas-gray': '#0F172A',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#1E3A8A',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#DBEAFE',
+        'light-on-primary-container': '#1E3A8A',
+        'light-secondary': '#555D7E',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#D0D8FF',
+        'light-on-secondary-container': '#111A37',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F1F5F9',
+        'light-on-background': '#0F172A',
+        'light-surface': '#F1F5F9',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#EAEEF2',
+        'light-surface-container-high': '#E4E9ED',
+        'light-surface-container-highest': '#DFE3E7',
+        'light-on-surface': '#0F172A',
+        'light-on-surface-variant': '#334155',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#CBD5E1',
+        'dark-primary': '#B6C4FF',
+        'dark-on-primary': '#05297A',
+        'dark-primary-container': '#1E3A8A',
+        'dark-on-primary-container': '#DBEAFE',
+        'dark-secondary': '#BDC5EB',
+        'dark-on-secondary': '#262F4D',
+        'dark-secondary-container': '#3D4565',
+        'dark-on-secondary-container': '#DCE1FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0F1417',
+        'dark-on-background': '#F1F5F9',
+        'dark-surface': '#0F1417',
+        'dark-surface-container-lowest': '#0A0F12',
+        'dark-surface-container-low': '#171C1F',
+        'dark-surface-container': '#1B2023',
+        'dark-surface-container-high': '#262B2E',
+        'dark-surface-container-highest': '#313539',
+        'dark-on-surface': '#F1F5F9',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#8F909D',
+        'dark-outline-variant': '#334155',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '20px',
+        'page-margin': '16px',
+        'touch-target': '48px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-metric': ['18px', { lineHeight: '24px', letterSpacing: '-0.25px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'tap-feedback': '100ms',
+        'sheet-enter': '200ms',
+      },
+      transitionDelay: {
+        'tap-feedback': '0ms',
+        'sheet-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap-feedback': 'ease-out',
+        'sheet-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-light-surface flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Deep Blue Header -->
+    <header class="sticky top-0 z-20 bg-deep-blue text-on-deep-blue px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">local_shipping</span>
+        <div>
+          <h1 class="font-headline text-headline-lg-mobile text-on-deep-blue" data-design-text-token="headline-lg-mobile">IDMS Field App</h1>
+          <p class="font-label text-label-sm text-light-primary-container" data-design-text-token="label-sm">Karthik R. • Territory ER-04</p>
+        </div>
+      </div>
+      <button id="connectivity-toggle" type="button" aria-label="Toggle connectivity mode" class="min-h-touch-target px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface inline-flex items-center gap-gutter-xs transition-opacity duration-tap-feedback ease-tap-feedback active:opacity-90">
+        <span id="status-dot" data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" class="w-gutter-sm h-gutter-sm rounded-full bg-success inline-block"></span>
+        <span id="status-label" class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Online</span>
+      </button>
+    </header>
+
+    <!-- Top Status Banner -->
+    <section id="status-banner" aria-live="polite" class="bg-light-surface-container-lowest border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex flex-col gap-gutter-xs">
+        <div class="flex items-center gap-gutter-sm">
+          <span id="banner-dot" class="w-gutter-sm h-gutter-sm rounded-full bg-success inline-block" aria-hidden="true"></span>
+          <span id="banner-mode" class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">Online</span>
+        </div>
+        <p id="banner-synced" class="font-body text-body-md text-light-on-surface-variant tabular-nums" data-design-text-token="body-md">Synced 8:30 AM</p>
+      </div>
+
+      <!-- COMPONENT: button-with-icon -->
+      <button id="sync-now-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="min-h-touch-target px-gutter-lg py-gutter-sm rounded-full bg-light-primary text-light-on-primary font-label text-label-md inline-flex items-center justify-center gap-gutter-xs transition-opacity duration-tap-feedback ease-tap-feedback active:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">sync</span>
+        <span id="sync-btn-text" class="tabular-nums" data-design-text-token="label-md">Sync Now (3 Pending)</span>
+      </button>
+    </section>
+
+    <!-- Main Scrollable Content -->
+    <main class="flex-1 px-page-margin py-gutter-lg flex flex-col gap-section pb-gutter-xl">
+
+      <!-- Today's Beat Summary Card -->
+      <!-- COMPONENT: card-elevated -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+        <header class="flex items-start justify-between gap-gutter-sm">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-title text-title-lg text-light-on-surface text-balance" data-design-text-token="title-lg">Monday — Erode East Beat</h2>
+            <p class="font-body text-body-md text-light-on-surface-variant tabular-nums" data-design-text-token="body-md">14 / 32 Shops Visited</p>
+          </div>
+          <span class="px-gutter-sm py-gutter-xs rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm">44%</span>
+        </header>
+
+        <!-- Progress Bar -->
+        <div class="w-full h-gutter-sm rounded-full bg-light-surface-container-high overflow-hidden" role="progressbar" aria-valuenow="14" aria-valuemin="0" aria-valuemax="32" aria-label="Beat visit progress">
+          <div class="h-full w-5/12 rounded-full bg-light-primary"></div>
+        </div>
+
+        <!-- Daily Metrics -->
+        <div class="grid grid-cols-2 gap-gutter-md pt-gutter-md border-t border-light-outline-variant">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Today&#39;s Order Value</span>
+            <span class="font-mono text-mono-metric text-light-on-surface tabular-nums" data-design-text-token="mono-metric">₹48,600</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Cash/UPI Collected</span>
+            <span class="font-mono text-mono-metric text-success tabular-nums" data-design-text-token="mono-metric">₹19,500</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Shop List Section -->
+      <section class="flex flex-col gap-gutter-md" aria-label="Assigned shops">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <h2 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Assigned Shops</h2>
+          <span class="font-label text-label-md text-light-on-surface-variant tabular-nums" data-design-text-token="label-md">18 Remaining</span>
+        </div>
+
+        <!-- Shop Card 1 -->
+        <!-- COMPONENT: card-action -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-start justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-xs">
+              <h3 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Sri Murugan Stores</h3>
+              <p class="font-body text-body-md text-light-on-surface-variant flex items-start gap-gutter-xs" data-design-text-token="body-md">
+                <span class="material-symbols-outlined text-title-md shrink-0" aria-hidden="true">location_on</span>
+                <span>Opp. Bus Stand, Perundurai Rd</span>
+              </p>
+            </div>
+            <!-- COMPONENT: badge-warning -->
+            <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container inline-flex items-center gap-gutter-xs shrink-0">
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">Pending Sync</span>
+            </span>
+          </header>
+
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <!-- COMPONENT: badge-error -->
+            <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="px-gutter-sm py-gutter-xs rounded-full bg-light-error-container text-light-on-error-container inline-flex items-center gap-gutter-xs tabular-nums">
+              <span class="font-label text-label-md" data-design-text-token="label-md">Due: ₹8,400</span>
+            </span>
+          </div>
+
+          <footer class="grid grid-cols-2 gap-gutter-sm">
+            <!-- COMPONENT: button-primary -->
+            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="min-h-touch-target px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs transition-opacity duration-tap-feedback ease-tap-feedback active:opacity-90">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">shopping_cart</span>
+              <span data-design-text-token="label-lg">Take Order</span>
+            </button>
+            <!-- COMPONENT: button-secondary -->
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="min-h-touch-target px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest border-2 border-success text-success font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs transition-colors duration-tap-feedback ease-tap-feedback active:bg-success-container">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">payments</span>
+              <span data-design-text-token="label-lg">Collect</span>
+            </button>
+          </footer>
+        </article>
+
+        <!-- Shop Card 2 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-start justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-xs">
+              <h3 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Kaveri Super Mart</h3>
+              <p class="font-body text-body-md text-light-on-surface-variant flex items-start gap-gutter-xs" data-design-text-token="body-md">
+                <span class="material-symbols-outlined text-title-md shrink-0" aria-hidden="true">location_on</span>
+                <span>Near GH Roundana, Brough Rd</span>
+              </p>
+            </div>
+            <!-- COMPONENT: badge-success -->
+            <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="px-gutter-sm py-gutter-xs rounded-full bg-success-container text-on-success-container inline-flex items-center gap-gutter-xs shrink-0">
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">Synced</span>
+            </span>
+          </header>
+
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container inline-flex items-center gap-gutter-xs tabular-nums">
+              <span class="font-label text-label-md" data-design-text-token="label-md">Due: ₹3,250</span>
+            </span>
+          </div>
+
+          <footer class="grid grid-cols-2 gap-gutter-sm">
+            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="min-h-touch-target px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs transition-opacity duration-tap-feedback ease-tap-feedback active:opacity-90">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">shopping_cart</span>
+              <span data-design-text-token="label-lg">Take Order</span>
+            </button>
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="min-h-touch-target px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest border-2 border-success text-success font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs transition-colors duration-tap-feedback ease-tap-feedback active:bg-success-container">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">payments</span>
+              <span data-design-text-token="label-lg">Collect</span>
+            </button>
+          </footer>
+        </article>
+
+        <!-- Shop Card 3 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-start justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-xs">
+              <h3 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Lakshmi Provision Store</h3>
+              <p class="font-body text-body-md text-light-on-surface-variant flex items-start gap-gutter-xs" data-design-text-token="body-md">
+                <span class="material-symbols-outlined text-title-md shrink-0" aria-hidden="true">location_on</span>
+                <span>Chidambaram Colony Main Rd</span>
+              </p>
+            </div>
+            <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container inline-flex items-center gap-gutter-xs shrink-0">
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">Pending Sync</span>
+            </span>
+          </header>
+
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="px-gutter-sm py-gutter-xs rounded-full bg-light-error-container text-light-on-error-container inline-flex items-center gap-gutter-xs tabular-nums">
+              <span class="font-label text-label-md" data-design-text-token="label-md">Due: ₹12,600</span>
+            </span>
+          </div>
+
+          <footer class="grid grid-cols-2 gap-gutter-sm">
+            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="min-h-touch-target px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs transition-opacity duration-tap-feedback ease-tap-feedback active:opacity-90">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">shopping_cart</span>
+              <span data-design-text-token="label-lg">Take Order</span>
+            </button>
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="min-h-touch-target px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest border-2 border-success text-success font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs transition-colors duration-tap-feedback ease-tap-feedback active:bg-success-container">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">payments</span>
+              <span data-design-text-token="label-lg">Collect</span>
+            </button>
+          </footer>
+        </article>
+
+        <!-- Shop Card 4 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+          <header class="flex items-start justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-gutter-xs">
+              <h3 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Balaji Traders</h3>
+              <p class="font-body text-body-md text-light-on-surface-variant flex items-start gap-gutter-xs" data-design-text-token="body-md">
+                <span class="material-symbols-outlined text-title-md shrink-0" aria-hidden="true">location_on</span>
+                <span>Sathy Rd, Near Texvalley Gate</span>
+              </p>
+            </div>
+            <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="px-gutter-sm py-gutter-xs rounded-full bg-success-container text-on-success-container inline-flex items-center gap-gutter-xs shrink-0">
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">Synced</span>
+            </span>
+          </header>
+
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container inline-flex items-center gap-gutter-xs tabular-nums">
+              <span class="font-label text-label-md" data-design-text-token="label-md">Due: ₹1,950</span>
+            </span>
+          </div>
+
+          <footer class="grid grid-cols-2 gap-gutter-sm">
+            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="min-h-touch-target px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs transition-opacity duration-tap-feedback ease-tap-feedback active:opacity-90">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">shopping_cart</span>
+              <span data-design-text-token="label-lg">Take Order</span>
+            </button>
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="min-h-touch-target px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest border-2 border-success text-success font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs transition-colors duration-tap-feedback ease-tap-feedback active:bg-success-container">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">payments</span>
+              <span data-design-text-token="label-lg">Collect</span>
+            </button>
+          </footer>
+        </article>
+
+      </section>
+    </main>
+
+    <!-- Bottom Navigation Bar -->
+    <nav aria-label="Primary navigation" class="sticky bottom-0 z-20 bg-light-surface-container-lowest border-t border-light-outline-variant grid grid-cols-4">
+      <a href="#todays-beat" aria-current="page" class="min-h-touch-target py-gutter-sm px-gutter-xs flex flex-col items-center justify-center gap-gutter-xs text-light-primary">
+        <span class="material-symbols-outlined text-headline-lg-mobile" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">route</span>
+        <span class="font-label text-label-sm text-center" data-design-text-token="label-sm">Today&#39;s Beat</span>
+      </a>
+
+      <a href="#catalog" class="min-h-touch-target py-gutter-sm px-gutter-xs flex flex-col items-center justify-center gap-gutter-xs text-light-on-surface-variant">
+        <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">inventory_2</span>
+        <span class="font-label text-label-sm text-center" data-design-text-token="label-sm">Catalog</span>
+      </a>
+
+      <a href="#pending-sync" aria-label="Pending Sync, 3 items" class="min-h-touch-target py-gutter-sm px-gutter-xs flex flex-col items-center justify-center gap-gutter-xs text-light-on-surface-variant relative">
+        <div class="relative inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">cloud_upload</span>
+          <!-- COMPONENT: badge-numeric -->
+          <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" aria-hidden="true" class="absolute -top-gutter-xs -right-gutter-md min-w-gutter-lg h-gutter-lg px-gutter-xs rounded-full bg-warning text-on-warning inline-flex items-center justify-center tabular-nums">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">3</span>
+          </span>
+        </div>
+        <span class="font-label text-label-sm text-center" data-design-text-token="label-sm">Pending Sync</span>
+      </a>
+
+      <a href="#profile" class="min-h-touch-target py-gutter-sm px-gutter-xs flex flex-col items-center justify-center gap-gutter-xs text-light-on-surface-variant">
+        <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">person</span>
+        <span class="font-label text-label-sm text-center" data-design-text-token="label-sm">Profile</span>
+      </a>
+    </nav>
+
+  </div>
+
+  <script>
+    (function () {
+      var isOnline = true;
+      var toggleBtn = document.getElementById('connectivity-toggle');
+      var statusDot = document.getElementById('status-dot');
+      var statusLabel = document.getElementById('status-label');
+      var banner = document.getElementById('status-banner');
+      var bannerDot = document.getElementById('banner-dot');
+      var bannerMode = document.getElementById('banner-mode');
+
+      if (toggleBtn) {
+        toggleBtn.addEventListener('click', function () {
+          isOnline = !isOnline;
+          if (isOnline) {
+            statusDot.className = 'w-gutter-sm h-gutter-sm rounded-full bg-success inline-block';
+            statusLabel.textContent = 'Online';
+            banner.className = 'bg-light-surface-container-lowest border-b border-light-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm';
+            bannerDot.className = 'w-gutter-sm h-gutter-sm rounded-full bg-success inline-block';
+            bannerMode.textContent = 'Online';
+            bannerMode.className = 'font-label text-label-lg text-light-on-surface';
+          } else {
+            statusDot.className = 'w-gutter-sm h-gutter-sm rounded-full bg-warning inline-block';
+            statusLabel.textContent = 'Offline';
+            banner.className = 'bg-warning-container border-b border-warning px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm';
+            bannerDot.className = 'w-gutter-sm h-gutter-sm rounded-full bg-warning inline-block';
+            bannerMode.textContent = 'Offline Mode';
+            bannerMode.className = 'font-label text-label-lg text-on-warning-container';
+          }
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

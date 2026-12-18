@@ -1,0 +1,477 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IDMS Field App — Take Order</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'deep-blue': '#1E3A8A',
+        'on-deep-blue': '#FFFFFF',
+        'canvas-gray': '#F1F5F9',
+        'on-canvas-gray': '#0F172A',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#1E3A8A',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#DBEAFE',
+        'light-on-primary-container': '#1E3A8A',
+        'light-secondary': '#555D7E',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#D0D8FF',
+        'light-on-secondary-container': '#111A37',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F1F5F9',
+        'light-on-background': '#0F172A',
+        'light-surface': '#F1F5F9',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#EAEEF2',
+        'light-surface-container-high': '#E4E9ED',
+        'light-surface-container-highest': '#DFE3E7',
+        'light-on-surface': '#0F172A',
+        'light-on-surface-variant': '#334155',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#CBD5E1',
+        'dark-primary': '#B6C4FF',
+        'dark-on-primary': '#05297A',
+        'dark-primary-container': '#1E3A8A',
+        'dark-on-primary-container': '#DBEAFE',
+        'dark-secondary': '#BDC5EB',
+        'dark-on-secondary': '#262F4D',
+        'dark-secondary-container': '#3D4565',
+        'dark-on-secondary-container': '#DCE1FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0F1417',
+        'dark-on-background': '#F1F5F9',
+        'dark-surface': '#0F1417',
+        'dark-surface-container-lowest': '#0A0F12',
+        'dark-surface-container-low': '#171C1F',
+        'dark-surface-container': '#1B2023',
+        'dark-surface-container-high': '#262B2E',
+        'dark-surface-container-highest': '#313539',
+        'dark-on-surface': '#F1F5F9',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#8F909D',
+        'dark-outline-variant': '#334155',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '20px',
+        'page-margin': '16px',
+        'touch-target': '48px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'mono-metric': ['18px', { lineHeight: '24px', letterSpacing: '-0.25px', fontWeight: '700' }],
+      },
+      transitionDuration: {
+        'tap-feedback': '100ms',
+        'sheet-enter': '200ms',
+      },
+      transitionDelay: {
+        'tap-feedback': '0ms',
+        'sheet-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap-feedback': 'ease-out',
+        'sheet-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-light-surface flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Top App Bar -->
+    <header class="sticky top-0 z-30 bg-deep-blue text-on-deep-blue px-page-margin py-gutter-sm flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-xs min-w-0">
+        <!-- COMPONENT: button-icon -->
+        <a href="../home/IdmsFieldHome.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Back to Today&#39;s Beat" class="min-h-touch-target min-w-touch-target rounded-full text-on-deep-blue inline-flex items-center justify-center transition-opacity duration-tap-feedback ease-tap-feedback active:opacity-80">
+          <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">arrow_back</span>
+        </a>
+        <div class="min-w-0">
+          <h1 class="font-headline text-title-lg text-on-deep-blue text-balance" data-design-text-token="title-lg">Lakshmi Super Market</h1>
+          <p class="font-label text-label-sm text-light-primary-container" data-design-text-token="label-sm">New Order • Erode East Beat</p>
+        </div>
+      </div>
+
+      <!-- Subtle Offline Ready Badge -->
+      <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="px-gutter-sm py-gutter-xs rounded-full bg-light-primary-container text-light-on-primary-container inline-flex items-center gap-gutter-xs shrink-0">
+        <span class="material-symbols-outlined text-body-md" aria-hidden="true">offline_pin</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Offline Ready</span>
+      </span>
+    </header>
+
+    <!-- Sticky Search & Brand Filter -->
+    <section aria-label="Search and brand filters" class="sticky top-16 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant px-page-margin py-gutter-md flex flex-col gap-gutter-sm">
+      <!-- Search Input -->
+      <div class="relative flex items-center">
+        <span class="material-symbols-outlined text-title-lg text-light-on-surface-variant absolute left-gutter-md pointer-events-none" aria-hidden="true">search</span>
+        <input id="product-search" type="search" placeholder="Search product..." aria-label="Search product" class="w-full min-h-touch-target pl-10 pr-gutter-lg py-gutter-sm rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-lg text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+      </div>
+
+      <!-- Horizontal Scrollable Brand Filter Chips -->
+      <div class="flex items-center gap-gutter-sm overflow-x-auto no-scrollbar" role="tablist" aria-label="Filter by brand">
+        <button type="button" data-brand-filter="All" aria-pressed="true" class="brand-chip min-h-touch-target px-gutter-lg py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-md shrink-0 inline-flex items-center justify-center transition-colors duration-tap-feedback ease-tap-feedback">
+          <span data-design-text-token="label-md">All</span>
+        </button>
+        <button type="button" data-brand-filter="Brand A" aria-pressed="false" class="brand-chip min-h-touch-target px-gutter-lg py-gutter-xs rounded-full bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-md shrink-0 inline-flex items-center justify-center transition-colors duration-tap-feedback ease-tap-feedback">
+          <span data-design-text-token="label-md">Brand A</span>
+        </button>
+        <button type="button" data-brand-filter="Brand B" aria-pressed="false" class="brand-chip min-h-touch-target px-gutter-lg py-gutter-xs rounded-full bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-md shrink-0 inline-flex items-center justify-center transition-colors duration-tap-feedback ease-tap-feedback">
+          <span data-design-text-token="label-md">Brand B</span>
+        </button>
+        <button type="button" data-brand-filter="Brand C" aria-pressed="false" class="brand-chip min-h-touch-target px-gutter-lg py-gutter-xs rounded-full bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-md shrink-0 inline-flex items-center justify-center transition-colors duration-tap-feedback ease-tap-feedback">
+          <span data-design-text-token="label-md">Brand C</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Save Confirmation Toast Banner (Hidden by default) -->
+    <div id="save-toast" hidden role="status" aria-live="polite" class="mx-page-margin mt-gutter-md px-gutter-lg py-gutter-md rounded-md bg-success-container text-on-success-container border border-success flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">check_circle</span>
+        <span class="font-label text-label-md" data-design-text-token="label-md">Order queued offline for sync</span>
+      </div>
+      <span class="font-label text-label-sm tabular-nums" data-design-text-token="label-sm">Saved</span>
+    </div>
+
+    <!-- Product List -->
+    <main id="product-list" class="flex-1 px-page-margin py-gutter-md flex flex-col gap-gutter-md pb-24">
+
+      <!-- Product Card 1 (Default qty 5, +1 Free scheme) -->
+      <article class="product-card bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md" data-brand="Brand A" data-name="sunflower refined oil 1l" data-case-rate="2150" data-pouch-rate="185" data-unit="Case" data-qty="5">
+        <div class="flex items-start justify-between gap-gutter-sm">
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex flex-wrap items-center gap-gutter-xs">
+              <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Sunflower Refined Oil 1L</h2>
+              <span class="px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm" data-design-text-token="label-sm">+1 Free</span>
+            </div>
+            <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">12 Pouches / Case • Brand A</p>
+          </div>
+          <span class="px-gutter-sm py-gutter-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm shrink-0 tabular-nums" data-design-text-token="label-sm">Stock: 42</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="rate-display font-mono text-mono-metric text-light-on-surface tabular-nums" data-design-text-token="mono-metric">₹2,150</span>
+            <div class="inline-flex rounded bg-light-surface-container p-gutter-xs gap-gutter-xs" role="group" aria-label="Unit selector">
+              <button type="button" data-unit-choice="Case" class="unit-btn min-h-touch-target px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary font-label text-label-md">
+                <span data-design-text-token="label-md">Case</span>
+              </button>
+              <button type="button" data-unit-choice="Pouch" class="unit-btn min-h-touch-target px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest text-light-on-surface-variant font-label text-label-md">
+                <span data-design-text-token="label-md">Pouch</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Large One-Handed Quantity Stepper -->
+          <div class="inline-flex items-center rounded border border-light-outline-variant bg-light-surface-container-low overflow-hidden">
+            <button type="button" data-step="-1" aria-label="Decrease quantity for Sunflower Refined Oil 1L" class="step-btn min-h-touch-target min-w-touch-target px-gutter-md bg-light-surface-container text-light-on-surface font-title text-title-lg inline-flex items-center justify-center active:bg-light-surface-container-high">
+              <span data-design-text-token="title-lg">-</span>
+            </button>
+            <span class="qty-display min-w-touch-target px-gutter-sm text-center font-mono text-mono-metric text-light-on-surface tabular-nums" data-design-text-token="mono-metric">5</span>
+            <button type="button" data-step="1" aria-label="Increase quantity for Sunflower Refined Oil 1L" class="step-btn min-h-touch-target min-w-touch-target px-gutter-md bg-light-surface-container text-light-on-surface font-title text-title-lg inline-flex items-center justify-center active:bg-light-surface-container-high">
+              <span data-design-text-token="title-lg">+</span>
+            </button>
+          </div>
+        </div>
+      </article>
+
+      <!-- Product Card 2 (Default qty 1) -->
+      <article class="product-card bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md" data-brand="Brand B" data-name="premium toor dal 1kg" data-case-rate="1700" data-pouch-rate="175" data-unit="Case" data-qty="1">
+        <div class="flex items-start justify-between gap-gutter-sm">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Premium Toor Dal 1kg</h2>
+            <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">10 Pouches / Case • Brand B</p>
+          </div>
+          <span class="px-gutter-sm py-gutter-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm shrink-0 tabular-nums" data-design-text-token="label-sm">Stock: 28</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="rate-display font-mono text-mono-metric text-light-on-surface tabular-nums" data-design-text-token="mono-metric">₹1,700</span>
+            <div class="inline-flex rounded bg-light-surface-container p-gutter-xs gap-gutter-xs" role="group" aria-label="Unit selector">
+              <button type="button" data-unit-choice="Case" class="unit-btn min-h-touch-target px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary font-label text-label-md">
+                <span data-design-text-token="label-md">Case</span>
+              </button>
+              <button type="button" data-unit-choice="Pouch" class="unit-btn min-h-touch-target px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest text-light-on-surface-variant font-label text-label-md">
+                <span data-design-text-token="label-md">Pouch</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="inline-flex items-center rounded border border-light-outline-variant bg-light-surface-container-low overflow-hidden">
+            <button type="button" data-step="-1" aria-label="Decrease quantity for Premium Toor Dal 1kg" class="step-btn min-h-touch-target min-w-touch-target px-gutter-md bg-light-surface-container text-light-on-surface font-title text-title-lg inline-flex items-center justify-center active:bg-light-surface-container-high">
+              <span data-design-text-token="title-lg">-</span>
+            </button>
+            <span class="qty-display min-w-touch-target px-gutter-sm text-center font-mono text-mono-metric text-light-on-surface tabular-nums" data-design-text-token="mono-metric">1</span>
+            <button type="button" data-step="1" aria-label="Increase quantity for Premium Toor Dal 1kg" class="step-btn min-h-touch-target min-w-touch-target px-gutter-md bg-light-surface-container text-light-on-surface font-title text-title-lg inline-flex items-center justify-center active:bg-light-surface-container-high">
+              <span data-design-text-token="title-lg">+</span>
+            </button>
+          </div>
+        </div>
+      </article>
+
+      <!-- Product Card 3 (Default qty 0, +1 Free scheme) -->
+      <article class="product-card bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md" data-brand="Brand A" data-name="turmeric powder 200g" data-case-rate="840" data-pouch-rate="44" data-unit="Case" data-qty="0">
+        <div class="flex items-start justify-between gap-gutter-sm">
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="flex flex-wrap items-center gap-gutter-xs">
+              <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Turmeric Powder 200g</h2>
+              <span class="px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm" data-design-text-token="label-sm">+1 Free</span>
+            </div>
+            <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">20 Pouches / Case • Brand A</p>
+          </div>
+          <span class="px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm shrink-0 tabular-nums" data-design-text-token="label-sm">Low: 7</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="rate-display font-mono text-mono-metric text-light-on-surface tabular-nums" data-design-text-token="mono-metric">₹840</span>
+            <div class="inline-flex rounded bg-light-surface-container p-gutter-xs gap-gutter-xs" role="group" aria-label="Unit selector">
+              <button type="button" data-unit-choice="Case" class="unit-btn min-h-touch-target px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary font-label text-label-md">
+                <span data-design-text-token="label-md">Case</span>
+              </button>
+              <button type="button" data-unit-choice="Pouch" class="unit-btn min-h-touch-target px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest text-light-on-surface-variant font-label text-label-md">
+                <span data-design-text-token="label-md">Pouch</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="inline-flex items-center rounded border border-light-outline-variant bg-light-surface-container-low overflow-hidden">
+            <button type="button" data-step="-1" aria-label="Decrease quantity for Turmeric Powder 200g" class="step-btn min-h-touch-target min-w-touch-target px-gutter-md bg-light-surface-container text-light-on-surface font-title text-title-lg inline-flex items-center justify-center active:bg-light-surface-container-high">
+              <span data-design-text-token="title-lg">-</span>
+            </button>
+            <span class="qty-display min-w-touch-target px-gutter-sm text-center font-mono text-mono-metric text-light-on-surface tabular-nums" data-design-text-token="mono-metric">0</span>
+            <button type="button" data-step="1" aria-label="Increase quantity for Turmeric Powder 200g" class="step-btn min-h-touch-target min-w-touch-target px-gutter-md bg-light-surface-container text-light-on-surface font-title text-title-lg inline-flex items-center justify-center active:bg-light-surface-container-high">
+              <span data-design-text-token="title-lg">+</span>
+            </button>
+          </div>
+        </div>
+      </article>
+
+      <!-- Product Card 4 (Default qty 0) -->
+      <article class="product-card bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md" data-brand="Brand C" data-name="active detergent powder 1kg" data-case-rate="1320" data-pouch-rate="115" data-unit="Case" data-qty="0">
+        <div class="flex items-start justify-between gap-gutter-sm">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Active Detergent Powder 1kg</h2>
+            <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">12 Pouches / Case • Brand C</p>
+          </div>
+          <span class="px-gutter-sm py-gutter-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm shrink-0 tabular-nums" data-design-text-token="label-sm">Stock: 35</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="rate-display font-mono text-mono-metric text-light-on-surface tabular-nums" data-design-text-token="mono-metric">₹1,320</span>
+            <div class="inline-flex rounded bg-light-surface-container p-gutter-xs gap-gutter-xs" role="group" aria-label="Unit selector">
+              <button type="button" data-unit-choice="Case" class="unit-btn min-h-touch-target px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary font-label text-label-md">
+                <span data-design-text-token="label-md">Case</span>
+              </button>
+              <button type="button" data-unit-choice="Pouch" class="unit-btn min-h-touch-target px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest text-light-on-surface-variant font-label text-label-md">
+                <span data-design-text-token="label-md">Pouch</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="inline-flex items-center rounded border border-light-outline-variant bg-light-surface-container-low overflow-hidden">
+            <button type="button" data-step="-1" aria-label="Decrease quantity for Active Detergent Powder 1kg" class="step-btn min-h-touch-target min-w-touch-target px-gutter-md bg-light-surface-container text-light-on-surface font-title text-title-lg inline-flex items-center justify-center active:bg-light-surface-container-high">
+              <span data-design-text-token="title-lg">-</span>
+            </button>
+            <span class="qty-display min-w-touch-target px-gutter-sm text-center font-mono text-mono-metric text-light-on-surface tabular-nums" data-design-text-token="mono-metric">0</span>
+            <button type="button" data-step="1" aria-label="Increase quantity for Active Detergent Powder 1kg" class="step-btn min-h-touch-target min-w-touch-target px-gutter-md bg-light-surface-container text-light-on-surface font-title text-title-lg inline-flex items-center justify-center active:bg-light-surface-container-high">
+              <span data-design-text-token="title-lg">+</span>
+            </button>
+          </div>
+        </div>
+      </article>
+
+    </main>
+
+    <!-- Sticky Bottom Cart Bar -->
+    <footer class="sticky bottom-0 z-30 bg-light-on-surface text-light-surface-container-lowest px-page-margin py-gutter-md flex items-center justify-between gap-gutter-md border-t border-light-outline">
+      <div class="flex flex-col">
+        <span class="font-label text-label-sm text-light-outline-variant" data-design-text-token="label-sm">Order Summary</span>
+        <span id="cart-summary" class="font-title text-title-lg text-light-surface-container-lowest tabular-nums" data-design-text-token="title-lg">6 Items | Est. ₹12,450</span>
+      </div>
+
+      <button id="save-order-btn" type="button" class="min-h-touch-target px-gutter-lg py-gutter-md rounded bg-success text-on-success font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs shrink-0 transition-opacity duration-tap-feedback ease-tap-feedback active:opacity-90">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+        <span data-design-text-token="label-lg">Save Order</span>
+      </button>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      var activeBrand = 'All';
+      var searchInput = document.getElementById('product-search');
+      var brandChips = document.querySelectorAll('.brand-chip');
+      var cards = document.querySelectorAll('.product-card');
+      var cartSummary = document.getElementById('cart-summary');
+      var saveBtn = document.getElementById('save-order-btn');
+      var saveToast = document.getElementById('save-toast');
+
+      function formatINR(amount) {
+        return '₹' + amount.toLocaleString('en-IN');
+      }
+
+      function updateCart() {
+        var totalQty = 0;
+        var totalAmount = 0;
+        cards.forEach(function (card) {
+          var qty = parseInt(card.getAttribute('data-qty'), 10) || 0;
+          var unit = card.getAttribute('data-unit');
+          var rate = unit === 'Case'
+            ? parseInt(card.getAttribute('data-case-rate'), 10)
+            : parseInt(card.getAttribute('data-pouch-rate'), 10);
+          totalQty += qty;
+          totalAmount += qty * rate;
+        });
+        cartSummary.textContent = totalQty + ' Items | Est. ' + formatINR(totalAmount);
+      }
+
+      function filterProducts() {
+        var query = (searchInput.value || '').trim().toLowerCase();
+        cards.forEach(function (card) {
+          var brand = card.getAttribute('data-brand');
+          var name = card.getAttribute('data-name');
+          var matchesBrand = activeBrand === 'All' || brand === activeBrand;
+          var matchesQuery = !query || name.indexOf(query) !== -1;
+          card.hidden = !(matchesBrand && matchesQuery);
+        });
+      }
+
+      brandChips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          activeBrand = chip.getAttribute('data-brand-filter');
+          brandChips.forEach(function (c) {
+            var isSelected = c === chip;
+            c.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+            c.className = isSelected
+              ? 'brand-chip min-h-touch-target px-gutter-lg py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-md shrink-0 inline-flex items-center justify-center transition-colors duration-tap-feedback ease-tap-feedback'
+              : 'brand-chip min-h-touch-target px-gutter-lg py-gutter-xs rounded-full bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-md shrink-0 inline-flex items-center justify-center transition-colors duration-tap-feedback ease-tap-feedback';
+          });
+          filterProducts();
+        });
+      });
+
+      if (searchInput) {
+        searchInput.addEventListener('input', filterProducts);
+      }
+
+      cards.forEach(function (card) {
+        var rateDisplay = card.querySelector('.rate-display');
+        var qtyDisplay = card.querySelector('.qty-display');
+        var unitBtns = card.querySelectorAll('.unit-btn');
+        var stepBtns = card.querySelectorAll('.step-btn');
+
+        unitBtns.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var chosen = btn.getAttribute('data-unit-choice');
+            card.setAttribute('data-unit', chosen);
+            var rate = chosen === 'Case'
+              ? parseInt(card.getAttribute('data-case-rate'), 10)
+              : parseInt(card.getAttribute('data-pouch-rate'), 10);
+            rateDisplay.textContent = formatINR(rate);
+            unitBtns.forEach(function (b) {
+              b.className = b === btn
+                ? 'unit-btn min-h-touch-target px-gutter-md py-gutter-xs rounded-sm bg-light-primary text-light-on-primary font-label text-label-md'
+                : 'unit-btn min-h-touch-target px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest text-light-on-surface-variant font-label text-label-md';
+            });
+            updateCart();
+          });
+        });
+
+        stepBtns.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var delta = parseInt(btn.getAttribute('data-step'), 10);
+            var current = parseInt(card.getAttribute('data-qty'), 10) || 0;
+            var next = Math.max(0, current + delta);
+            card.setAttribute('data-qty', String(next));
+            qtyDisplay.textContent = String(next);
+            updateCart();
+          });
+        });
+      });
+
+      if (saveBtn && saveToast) {
+        saveBtn.addEventListener('click', function () {
+          saveToast.hidden = false;
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

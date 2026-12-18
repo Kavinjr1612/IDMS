@@ -1,0 +1,733 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inventory &amp; Batches — IDMS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#2563EB',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#DBE1FF',
+        'on-primary-container': '#00174B',
+        'primary-hover': '#1D4ED8',
+        'sidebar': '#0F172A',
+        'on-sidebar': '#F8FAFC',
+        'sidebar-muted': '#94A3B8',
+        'sidebar-hover': '#1E293B',
+        'sidebar-active': '#1E293B',
+        'surface-canvas': '#F8FAFC',
+        'surface': '#FFFFFF',
+        'surface-subtle': '#F1F5F9',
+        'on-surface': '#0F172A',
+        'on-surface-muted': '#475569',
+        'on-surface-subtle': '#627188',
+        'outline': '#CBD5E1',
+        'outline-subtle': '#E2E8F0',
+        'success': '#059669',
+        'on-success': '#1C1C1C',
+        'success-container': '#E8FFF0',
+        'on-success-container': '#003825',
+        'warning': '#B56100',
+        'on-warning': '#060606',
+        'warning-container': '#FFEDE3',
+        'on-warning-container': '#4D2600',
+        'danger': '#DC2626',
+        'on-danger': '#FFFFFF',
+        'danger-container': '#FFEDEA',
+        'on-danger-container': '#690005',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '24px',
+        'sidebar-width': '256px',
+        'header-height': '64px',
+      },
+      fontFamily: {
+        'display': ['"Mulish"', 'sans-serif'],
+        'headline': ['"Mulish"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface-canvas text-on-surface font-body antialiased">
+
+  <div class="min-h-[1024px] flex bg-surface-canvas relative" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Left Collapsible Sidebar (Shared App Shell) -->
+    <aside id="idms-sidebar" aria-label="Primary navigation" class="min-h-[1024px] w-64 bg-sidebar text-on-sidebar flex flex-col justify-between shrink-0 transition-all duration-surface-enter ease-surface-enter" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <!-- Brand Header + Collapse Toggle -->
+        <div class="h-16 px-gutter-lg flex items-center justify-between border-b border-sidebar-hover">
+          <a href="../idms-dashboard/IDMSDashboard.html" class="flex items-center gap-gutter-md min-w-0">
+            <div class="w-9 h-9 rounded bg-primary text-on-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">inventory_2</span>
+            </div>
+            <div class="sidebar-label flex flex-col min-w-0">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-on-sidebar tracking-tight">IDMS</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-sidebar-muted">FMCG Distributor</span>
+            </div>
+          </a>
+          <button id="sidebar-toggle" type="button" aria-label="Collapse sidebar" aria-expanded="true" class="w-8 h-8 rounded flex items-center justify-center text-sidebar-muted hover:text-on-sidebar hover:bg-sidebar-hover transition-colors duration-state-change">
+            <span id="sidebar-toggle-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">menu_open</span>
+          </button>
+        </div>
+
+        <!-- Navigation Links -->
+        <nav class="p-gutter-md flex flex-col gap-gutter-xs" aria-label="Main modules">
+          <a href="../idms-dashboard/IDMSDashboard.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">dashboard</span>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Dashboard</span>
+          </a>
+
+          <a href="#incoming-orders" class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="flex items-center gap-gutter-md min-w-0">
+              <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">move_to_inbox</span>
+              <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Incoming Orders</span>
+            </span>
+            <!-- COMPONENT: badge-numeric -->
+            <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" class="sidebar-label inline-flex items-center justify-center min-w-[24px] h-5 px-gutter-sm rounded-full bg-primary text-on-primary tabular-nums shrink-0">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">12</span>
+            </span>
+          </a>
+
+          <a href="../gst-billing/GSTBillingInvoice.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">receipt_long</span>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">GST Billing</span>
+          </a>
+
+          <a href="#inventory-stock" aria-current="page" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded bg-sidebar-active text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] text-primary shrink-0" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">warehouse</span>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Inventory &amp; Stock</span>
+          </a>
+
+          <a href="#purchases" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">local_shipping</span>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Purchases</span>
+          </a>
+
+          <a href="#retailers-credit" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">storefront</span>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Retailers &amp; Credit</span>
+          </a>
+
+          <a href="#beats-salesmen" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">route</span>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Beats &amp; Salesmen</span>
+          </a>
+
+          <a href="#reports-gstr1" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">bar_chart</span>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Reports (GSTR-1)</span>
+          </a>
+
+          <a href="#settings" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">settings</span>
+            <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg">Settings</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Sidebar Footer: GSTIN & Sync Status -->
+      <div class="sidebar-label p-gutter-lg border-t border-sidebar-hover">
+        <div class="bg-sidebar-hover rounded p-gutter-md flex flex-col gap-gutter-xs">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-sidebar-muted">GSTIN Active</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-sidebar">27AABCU9603R1ZM</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-sidebar-muted">Field sync: 2 mins ago</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Top Header Bar (Shared App Shell) -->
+      <header class="sticky top-0 z-20 h-16 bg-surface border-b border-outline-subtle px-gutter-xl flex items-center justify-between gap-gutter-lg">
+        <!-- Global Search -->
+        <!-- COMPONENT: searchbar-standard -->
+        <form data-component-id="searchbar-standard" data-component-type="searchbar" data-component-variant="standard" role="search" class="relative flex items-center w-full max-w-md" onsubmit="return false;">
+          <span class="material-symbols-outlined text-[18px] text-on-surface-subtle absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+          <input id="global-search" type="search" aria-label="Search SKU, Invoice, or Shop" placeholder="Search SKU, Invoice, or Shop..." class="w-full pl-9 pr-gutter-lg py-gutter-sm bg-surface-canvas border border-outline-subtle rounded text-body-md text-on-surface placeholder:text-on-surface-subtle focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-colors duration-state-change">
+        </form>
+
+        <!-- Right Header Actions: Download Backup & Owner Profile -->
+        <div class="flex items-center gap-gutter-md shrink-0">
+          <!-- COMPONENT: button-with-icon -->
+          <button id="backup-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" aria-label="Download Backup" class="inline-flex items-center justify-center gap-gutter-sm bg-surface hover:bg-surface-subtle text-on-surface border border-outline-subtle px-gutter-md py-gutter-sm rounded transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-[18px] text-on-surface-muted" aria-hidden="true">cloud_download</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md hidden sm:inline">Download Backup</span>
+          </button>
+
+          <div class="h-6 w-px bg-outline-subtle" aria-hidden="true"></div>
+
+          <!-- User Profile ("Owner") -->
+          <div class="flex items-center gap-gutter-sm">
+            <div class="w-9 h-9 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+              <span data-design-text-token="label-md" class="font-label text-label-md">RK</span>
+            </div>
+            <div class="flex flex-col leading-tight">
+              <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Owner</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle">Shree Ganesh Agencies</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Content + Slide-Over Drawer Split -->
+      <div class="flex-1 flex min-w-0">
+
+        <!-- Main Inventory Section -->
+        <main class="flex-1 min-w-0 p-gutter-xl flex flex-col gap-gutter-lg">
+
+          <!-- 1. Page Header & Primary Actions -->
+          <section aria-label="Inventory header and actions" class="flex flex-wrap items-center justify-between gap-gutter-md">
+            <div>
+              <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Inventory &amp; Batches</h1>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Manage SKU conversions, active FEFO batches, and real-time godown stock</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <button type="button" class="inline-flex items-center justify-center gap-gutter-xs bg-surface hover:bg-surface-subtle text-on-surface border border-outline-subtle px-gutter-md py-gutter-sm rounded transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span data-design-text-token="label-md" class="font-label text-label-md">+ Add Product</span>
+              </button>
+
+              <!-- COMPONENT: button-primary -->
+              <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-gutter-xs bg-primary hover:bg-primary-hover text-on-primary px-gutter-md py-gutter-sm rounded transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span data-design-text-token="label-md" class="font-label text-label-md">+ Stock Inward (Purchase)</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- 2. Filter Toolbar: Brand Dropdown, Stock Status Filter & Table Search -->
+          <section aria-label="Inventory filters" class="bg-surface border border-outline-subtle rounded-md p-gutter-md shadow-sm flex flex-wrap items-center justify-between gap-gutter-md">
+            <div class="flex flex-wrap items-center gap-gutter-md">
+              <!-- Brand Filter Dropdown -->
+              <select id="brand-filter" aria-label="Filter by brand" class="px-gutter-md py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm font-body text-on-surface focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                <option value="all" selected>All Brands</option>
+                <option value="Britannia">Britannia</option>
+                <option value="HUL Care">HUL Care</option>
+                <option value="Nestlé">Nestlé</option>
+                <option value="Tata Consumer">Tata Consumer</option>
+                <option value="ITC Foods">ITC Foods</option>
+              </select>
+
+              <!-- Stock Status Filter Pills -->
+              <div role="group" aria-label="Stock status filter" class="inline-flex items-center bg-surface-subtle p-gutter-xs rounded border border-outline-subtle">
+                <button type="button" data-status="all" aria-pressed="true" class="status-filter-btn px-gutter-md py-gutter-xs rounded-sm bg-primary text-on-primary transition-colors duration-state-change">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm">All</span>
+                </button>
+                <button type="button" data-status="low" aria-pressed="false" class="status-filter-btn px-gutter-md py-gutter-xs rounded-sm text-on-surface-muted hover:text-on-surface transition-colors duration-state-change">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm">Low Stock</span>
+                </button>
+                <button type="button" data-status="expiring" aria-pressed="false" class="status-filter-btn px-gutter-md py-gutter-xs rounded-sm text-on-surface-muted hover:text-on-surface transition-colors duration-state-change">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm">Expiring &lt; 30 Days</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Inventory Search Bar -->
+            <div class="relative flex items-center w-full sm:w-64">
+              <span class="material-symbols-outlined text-[18px] text-on-surface-subtle absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+              <input id="inventory-search" type="search" aria-label="Filter inventory table" placeholder="Filter SKU or batch..." class="w-full pl-9 pr-gutter-md py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm font-body text-on-surface placeholder:text-on-surface-subtle focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+            </div>
+          </section>
+
+          <!-- 3. Inventory & Batches Data Table -->
+          <section aria-label="Inventory batches table" class="bg-surface border border-outline-subtle rounded-md shadow-sm overflow-hidden">
+            <!-- COMPONENT: table-standard -->
+            <div data-component-id="table-standard" data-component-type="table" data-component-variant="standard" class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-surface-subtle border-b border-outline-subtle">
+                  <tr>
+                    <th scope="col" class="px-gutter-md py-gutter-sm">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Product Name &amp; Brand</span>
+                    </th>
+                    <th scope="col" class="px-gutter-sm py-gutter-sm">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">HSN &amp; GST %</span>
+                    </th>
+                    <th scope="col" class="px-gutter-sm py-gutter-sm">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Unit Conversion</span>
+                    </th>
+                    <th scope="col" class="px-gutter-sm py-gutter-sm">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Active Batch</span>
+                    </th>
+                    <th scope="col" class="px-gutter-sm py-gutter-sm">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Expiry Date</span>
+                    </th>
+                    <th scope="col" class="px-gutter-sm py-gutter-sm">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Available Stock</span>
+                    </th>
+                    <th scope="col" class="px-gutter-sm py-gutter-sm text-right">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Rate (₹)</span>
+                    </th>
+                    <th scope="col" class="px-gutter-md py-gutter-sm text-right">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody id="inventory-tbody" class="divide-y divide-outline-subtle">
+                  <!-- Row 1 (Selected in Ledger) -->
+                  <tr data-brand="Britannia" data-status="expiring" class="bg-primary-container/25 hover:bg-surface-canvas transition-colors duration-state-change">
+                    <td class="px-gutter-md py-gutter-md">
+                      <div class="flex flex-col">
+                        <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Britannia Good Day Butter 200g</span>
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle">Britannia</span>
+                      </div>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <div class="flex flex-col">
+                        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">1905</span>
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle">18% GST</span>
+                      </div>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">1 Case = 20 Pouches</span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">BCH-2609C</span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-warning-container text-on-warning-container tabular-nums">
+                        <span data-design-text-token="label-sm" class="font-label text-label-sm">30 Dec 2026</span>
+                      </span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">14 Cases + 8 Pouches</span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md text-right">
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">₹480.00</span>
+                    </td>
+                    <td class="px-gutter-md py-gutter-md text-right">
+                      <div class="inline-flex items-center gap-gutter-sm">
+                        <button type="button" data-product="Britannia Good Day Butter 200g" data-batch="BCH-2609C" class="view-ledger-btn text-primary hover:text-primary-hover">
+                          <span data-design-text-token="label-sm" class="font-label text-label-sm">View Ledger</span>
+                        </button>
+                        <button type="button" class="text-on-surface-muted hover:text-on-surface">
+                          <span data-design-text-token="label-sm" class="font-label text-label-sm">Edit</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <!-- Row 2 -->
+                  <tr data-brand="HUL Care" data-status="expiring" class="hover:bg-surface-canvas transition-colors duration-state-change">
+                    <td class="px-gutter-md py-gutter-md">
+                      <div class="flex flex-col">
+                        <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Kissan Mixed Fruit Jam 500g</span>
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle">HUL Care</span>
+                      </div>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <div class="flex flex-col">
+                        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">2007</span>
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle">12% GST</span>
+                      </div>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">1 Case = 12 Jars</span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">BCH-2604A</span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-danger-container text-on-danger-container tabular-nums">
+                        <span data-design-text-token="label-sm" class="font-label text-label-sm">22 Dec 2026</span>
+                      </span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">42 Cases + 4 Jars</span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md text-right">
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">₹1,200.00</span>
+                    </td>
+                    <td class="px-gutter-md py-gutter-md text-right">
+                      <div class="inline-flex items-center gap-gutter-sm">
+                        <button type="button" data-product="Kissan Mixed Fruit Jam 500g" data-batch="BCH-2604A" class="view-ledger-btn text-primary hover:text-primary-hover">
+                          <span data-design-text-token="label-sm" class="font-label text-label-sm">View Ledger</span>
+                        </button>
+                        <button type="button" class="text-on-surface-muted hover:text-on-surface">
+                          <span data-design-text-token="label-sm" class="font-label text-label-sm">Edit</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <!-- Row 3 -->
+                  <tr data-brand="Nestlé" data-status="all" class="hover:bg-surface-canvas transition-colors duration-state-change">
+                    <td class="px-gutter-md py-gutter-md">
+                      <div class="flex flex-col">
+                        <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Maggi 2-Min Masala 70g</span>
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle">Nestlé</span>
+                      </div>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <div class="flex flex-col">
+                        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">1902</span>
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle">12% GST</span>
+                      </div>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">1 Case = 24 Pouches</span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">BCH-2607M</span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container tabular-nums">
+                        <span data-design-text-token="label-sm" class="font-label text-label-sm">15 May 2027</span>
+                      </span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">29 Cases + 12 Pouches</span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md text-right">
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">₹160.00</span>
+                    </td>
+                    <td class="px-gutter-md py-gutter-md text-right">
+                      <div class="inline-flex items-center gap-gutter-sm">
+                        <button type="button" data-product="Maggi 2-Min Masala 70g" data-batch="BCH-2607M" class="view-ledger-btn text-primary hover:text-primary-hover">
+                          <span data-design-text-token="label-sm" class="font-label text-label-sm">View Ledger</span>
+                        </button>
+                        <button type="button" class="text-on-surface-muted hover:text-on-surface">
+                          <span data-design-text-token="label-sm" class="font-label text-label-sm">Edit</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <!-- Row 4 -->
+                  <tr data-brand="Tata Consumer" data-status="low" class="hover:bg-surface-canvas transition-colors duration-state-change">
+                    <td class="px-gutter-md py-gutter-md">
+                      <div class="flex flex-col">
+                        <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Tata Salt Iodized 1kg</span>
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle">Tata Consumer</span>
+                      </div>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <div class="flex flex-col">
+                        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">2501</span>
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle">5% GST</span>
+                      </div>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">1 Bag = 25 Pouches</span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">BCH-2612T</span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container tabular-nums">
+                        <span data-design-text-token="label-sm" class="font-label text-label-sm">18 Aug 2027</span>
+                      </span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-danger tabular-nums">3 Bags + 5 Pouches</span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md text-right">
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">₹600.00</span>
+                    </td>
+                    <td class="px-gutter-md py-gutter-md text-right">
+                      <div class="inline-flex items-center gap-gutter-sm">
+                        <button type="button" data-product="Tata Salt Iodized 1kg" data-batch="BCH-2612T" class="view-ledger-btn text-primary hover:text-primary-hover">
+                          <span data-design-text-token="label-sm" class="font-label text-label-sm">View Ledger</span>
+                        </button>
+                        <button type="button" class="text-on-surface-muted hover:text-on-surface">
+                          <span data-design-text-token="label-sm" class="font-label text-label-sm">Edit</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <!-- Row 5 -->
+                  <tr data-brand="ITC Foods" data-status="all" class="hover:bg-surface-canvas transition-colors duration-state-change">
+                    <td class="px-gutter-md py-gutter-md">
+                      <div class="flex flex-col">
+                        <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Aashirvaad Shudh Atta 5kg</span>
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle">ITC Foods</span>
+                      </div>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <div class="flex flex-col">
+                        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">1101</span>
+                        <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle">5% GST</span>
+                      </div>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">1 Bale = 6 Pouches</span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface">BCH-2610I</span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container tabular-nums">
+                        <span data-design-text-token="label-sm" class="font-label text-label-sm">04 Mar 2027</span>
+                      </span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md">
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">22 Bales + 2 Pouches</span>
+                    </td>
+                    <td class="px-gutter-sm py-gutter-md text-right">
+                      <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">₹1,380.00</span>
+                    </td>
+                    <td class="px-gutter-md py-gutter-md text-right">
+                      <div class="inline-flex items-center gap-gutter-sm">
+                        <button type="button" data-product="Aashirvaad Shudh Atta 5kg" data-batch="BCH-2610I" class="view-ledger-btn text-primary hover:text-primary-hover">
+                          <span data-design-text-token="label-sm" class="font-label text-label-sm">View Ledger</span>
+                        </button>
+                        <button type="button" class="text-on-surface-muted hover:text-on-surface">
+                          <span data-design-text-token="label-sm" class="font-label text-label-sm">Edit</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+        </main>
+
+        <!-- Slide-Over Right Drawer Preview: Stock Ledger Audit Trail -->
+        <aside id="ledger-drawer" aria-label="Stock Ledger Audit Trail" class="w-[340px] shrink-0 bg-surface border-l border-outline-subtle shadow-lg flex flex-col justify-between">
+          <div>
+            <!-- Drawer Header -->
+            <div class="p-gutter-lg border-b border-outline-subtle flex items-start justify-between gap-gutter-sm">
+              <div>
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Stock Ledger Audit Trail</h2>
+                <p id="ledger-subtitle" data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle mt-0.5">Britannia Good Day Butter 200g · BCH-2609C</p>
+              </div>
+              <button id="close-drawer-btn" type="button" aria-label="Close Stock Ledger drawer" class="w-8 h-8 rounded inline-flex items-center justify-center text-on-surface-subtle hover:bg-surface-subtle hover:text-on-surface transition-colors duration-state-change shrink-0">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+              </button>
+            </div>
+
+            <!-- Current Batch Summary Strip -->
+            <div class="px-gutter-lg py-gutter-md bg-surface-canvas border-b border-outline-subtle flex items-center justify-between">
+              <div>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-subtle block">Closing Balance</span>
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface tabular-nums">14 Cases + 8 Pouches</span>
+              </div>
+              <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-warning-container text-on-warning-container">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Exp: 30 Dec</span>
+              </span>
+            </div>
+
+            <!-- Immutable IN / OUT Ledger Entries -->
+            <ul class="divide-y divide-outline-subtle p-gutter-lg flex flex-col gap-gutter-md">
+              <!-- Entry 1: OUT (Sale) -->
+              <li class="pt-0 flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <div class="flex items-center gap-gutter-xs">
+                    <span class="inline-flex items-center px-gutter-xs py-0.5 rounded-sm bg-danger-container text-on-danger-container">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">OUT</span>
+                    </span>
+                    <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Sale</span>
+                  </div>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-danger tabular-nums">-10 Cases</span>
+                </div>
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">INV/26-27/0418</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle tabular-nums">18 Dec, 11:42 AM</span>
+                </div>
+              </li>
+
+              <!-- Entry 2: OUT (Sale) -->
+              <li class="pt-gutter-md flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <div class="flex items-center gap-gutter-xs">
+                    <span class="inline-flex items-center px-gutter-xs py-0.5 rounded-sm bg-danger-container text-on-danger-container">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">OUT</span>
+                    </span>
+                    <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Sale</span>
+                  </div>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-danger tabular-nums">-5 Cases + 12 Pouches</span>
+                </div>
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">INV/26-27/0409</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle tabular-nums">17 Dec, 04:18 PM</span>
+                </div>
+              </li>
+
+              <!-- Entry 3: IN (Purchase) -->
+              <li class="pt-gutter-md flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <div class="flex items-center gap-gutter-xs">
+                    <span class="inline-flex items-center px-gutter-xs py-0.5 rounded-sm bg-success-container text-on-success-container">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">IN</span>
+                    </span>
+                    <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Purchase</span>
+                  </div>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-success-container tabular-nums">+30 Cases</span>
+                </div>
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">PUR/26-27/0109</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle tabular-nums">14 Dec, 10:05 AM</span>
+                </div>
+              </li>
+
+              <!-- Entry 4: OUT (Sale) -->
+              <li class="pt-gutter-md flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <div class="flex items-center gap-gutter-xs">
+                    <span class="inline-flex items-center px-gutter-xs py-0.5 rounded-sm bg-danger-container text-on-danger-container">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">OUT</span>
+                    </span>
+                    <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Sale</span>
+                  </div>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-danger tabular-nums">-8 Cases</span>
+                </div>
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">INV/26-27/0394</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle tabular-nums">12 Dec, 02:30 PM</span>
+                </div>
+              </li>
+
+              <!-- Entry 5: IN (Purchase) -->
+              <li class="pt-gutter-md flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <div class="flex items-center gap-gutter-xs">
+                    <span class="inline-flex items-center px-gutter-xs py-0.5 rounded-sm bg-success-container text-on-success-container">
+                      <span data-design-text-token="label-sm" class="font-label text-label-sm">IN</span>
+                    </span>
+                    <span data-design-text-token="title-sm" class="font-title text-title-sm text-on-surface">Purchase</span>
+                  </div>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-on-success-container tabular-nums">+8 Cases</span>
+                </div>
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">PUR/26-27/0098</span>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle tabular-nums">05 Dec, 09:50 AM</span>
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          <!-- Immutable Audit Footer -->
+          <div class="p-gutter-lg border-t border-outline-subtle bg-surface-canvas flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[16px] text-on-surface-subtle" aria-hidden="true">lock</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-subtle">Immutable audit log · Entries cannot be modified</span>
+          </div>
+        </aside>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Lightweight Interactive Behavior: Sidebar Collapse, Filters, and Ledger Drawer -->
+  <script>
+    (function () {
+      var sidebar = document.getElementById('idms-sidebar');
+      var toggleBtn = document.getElementById('sidebar-toggle');
+      var toggleIcon = document.getElementById('sidebar-toggle-icon');
+      var labels = sidebar ? sidebar.querySelectorAll('.sidebar-label') : [];
+
+      if (toggleBtn && sidebar) {
+        toggleBtn.addEventListener('click', function () {
+          var isCollapsed = sidebar.classList.contains('w-20');
+          if (isCollapsed) {
+            sidebar.classList.remove('w-20');
+            sidebar.classList.add('w-64');
+            toggleBtn.setAttribute('aria-expanded', 'true');
+            if (toggleIcon) toggleIcon.textContent = 'menu_open';
+            labels.forEach(function (el) { el.classList.remove('hidden'); });
+          } else {
+            sidebar.classList.remove('w-64');
+            sidebar.classList.add('w-20');
+            toggleBtn.setAttribute('aria-expanded', 'false');
+            if (toggleIcon) toggleIcon.textContent = 'menu';
+            labels.forEach(function (el) { el.classList.add('hidden'); });
+          }
+        });
+      }
+
+      var drawer = document.getElementById('ledger-drawer');
+      var closeBtn = document.getElementById('close-drawer-btn');
+      var subtitle = document.getElementById('ledger-subtitle');
+
+      if (closeBtn && drawer) {
+        closeBtn.addEventListener('click', function () {
+          drawer.classList.add('hidden');
+        });
+      }
+
+      document.querySelectorAll('.view-ledger-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          if (drawer) drawer.classList.remove('hidden');
+          if (subtitle) {
+            subtitle.textContent = btn.getAttribute('data-product') + ' · ' + btn.getAttribute('data-batch');
+          }
+        });
+      });
+    })();
+  </script>
+
+
+
+</body></html>

@@ -1,0 +1,42 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+!.env.local.example
+*.local
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.iml
+
+# Node / Next.js (web-admin)
+web-admin/node_modules/
+web-admin/.next/
+web-admin/out/
+web-admin/build/
+web-admin/dist/
+web-admin/coverage/
+web-admin/*.tsbuildinfo
+web-admin/next-env.d.ts
+
+# Supabase
+supabase/.branches/
+supabase/.temp/
+
+# Flutter / Dart / Android (android-app)
+android-app/.dart_tool/
+android-app/.packages
+android-app/.flutter-plugins
+android-app/.flutter-plugins-dependencies
+android-app/build/
+android-app/.android/
+android-app/android/.gradle/
+android-app/android/local.properties
+android-app/android/**/GeneratedPluginRegistrant.*
+*.g.dart
+*.freezed.dart
+*.apk
+*.aab
