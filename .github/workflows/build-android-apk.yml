@@ -59,29 +59,13 @@ jobs:
                   withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach(rewriteMavenCentral)
               }
               settings.dependencyResolutionManagement.repositories {
-                  maven {
-                      name = "GoogleMavenCentralMirrorDRM"
-                      url = uri(MIRROR_URL)
-                  }
                   withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach(rewriteMavenCentral)
               }
           }
 
           gradle.allprojects { proj ->
-              proj.buildscript.repositories {
-                  maven {
-                      name = "GoogleMavenCentralMirrorBS"
-                      url = uri(MIRROR_URL)
-                  }
-                  withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach(rewriteMavenCentral)
-              }
-              proj.repositories {
-                  maven {
-                      name = "GoogleMavenCentralMirrorProj"
-                      url = uri(MIRROR_URL)
-                  }
-                  withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach(rewriteMavenCentral)
-              }
+              proj.buildscript.repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach(rewriteMavenCentral)
+              proj.repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach(rewriteMavenCentral)
           }
           EOF
 
