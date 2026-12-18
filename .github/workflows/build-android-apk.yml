@@ -50,27 +50,38 @@ jobs:
               }
           }
 
-          def patchRepos = { repos ->
-              if (repos == null) return
-              repos.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).each(rewriteMavenCentral)
-              if (!repos.any { it.name == "GoogleMavenCentralMirror" }) {
-                  def m = repos.maven {
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  maven {
                       name = "GoogleMavenCentralMirror"
                       url = uri(MIRROR_URL)
                   }
-                  repos.remove(m)
-                  repos.add(0, m)
+                  withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach(rewriteMavenCentral)
+              }
+              settings.dependencyResolutionManagement.repositories {
+                  maven {
+                      name = "GoogleMavenCentralMirrorDRM"
+                      url = uri(MIRROR_URL)
+                  }
+                  withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach(rewriteMavenCentral)
               }
           }
 
-          gradle.settingsEvaluated { settings ->
-              patchRepos(settings.pluginManagement.repositories)
-              patchRepos(settings.dependencyResolutionManagement.repositories)
-          }
-
           gradle.allprojects { proj ->
-              proj.buildscript.repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach(rewriteMavenCentral)
-              proj.repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach(rewriteMavenCentral)
+              proj.buildscript.repositories {
+                  maven {
+                      name = "GoogleMavenCentralMirrorBS"
+                      url = uri(MIRROR_URL)
+                  }
+                  withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach(rewriteMavenCentral)
+              }
+              proj.repositories {
+                  maven {
+                      name = "GoogleMavenCentralMirrorProj"
+                      url = uri(MIRROR_URL)
+                  }
+                  withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach(rewriteMavenCentral)
+              }
           }
           EOF
 
