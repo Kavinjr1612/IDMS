@@ -56,6 +56,8 @@ jobs:
                       name = "GoogleMavenCentralMirror"
                       url = uri(MIRROR_URL)
                   }
+                  google()
+                  gradlePluginPortal()
                   withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach(rewriteMavenCentral)
               }
               settings.dependencyResolutionManagement.repositories {

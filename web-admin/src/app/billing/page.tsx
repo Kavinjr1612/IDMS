@@ -104,6 +104,37 @@ function BillingWorkspace() {
   const [openDropdownUid, setOpenDropdownUid] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [printSnapshot, setPrintSnapshot] = useState<PrintInvoiceSnapshot | null>(null);
+  const [recentInvoices, setRecentInvoices] = useState<
+    Array<{
+      id: string;
+      invoice_no: string;
+      invoice_date: string;
+      retailer_id: string;
+      invoice_type: "B2B" | "B2C";
+      supply_type: "INTRA_STATE" | "INTER_STATE";
+      subtotal_amount: number;
+      discount_amount: number;
+      total_gst_amount: number;
+      round_off: number;
+      grand_total: number;
+      status: "DRAFT" | "FINAL";
+      notes: string;
+      retailer?: { shop_name: string; gstin: string | null } | null;
+    }>
+  >([]);
+
+  const loadRecentInvoices = useCallback(async () => {
+    const { data } = await supabase
+      .from("invoices")
+      .select(
+        "id, invoice_no, invoice_date, retailer_id, invoice_type, supply_type, subtotal_amount, discount_amount, total_gst_amount, round_off, grand_total, status, notes, retailer:retailers(shop_name, gstin)"
+      )
+      .order("created_at", { ascending: false })
+      .limit(20);
+    setRecentInvoices(
+      (data as unknown as typeof recentInvoices | null) ?? []
+    );
+  }, [supabase]);
 
   const skuInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
@@ -149,12 +180,13 @@ function BillingWorkspace() {
       }
 
       setLoading(false);
+      loadRecentInvoices();
     }
     load();
     return () => {
       active = false;
     };
-  }, [orderId]);
+  }, [orderId, loadRecentInvoices]);
 
   const selectedRetailer = useMemo(
     () => retailers.find((r) => r.id === selectedRetailerId) ?? null,
@@ -422,6 +454,7 @@ function BillingWorkspace() {
         setInvoiceNo(refreshed.nextInvoiceNo);
         setBatches(refreshed.batches);
         setRetailers(refreshed.retailers);
+        await loadRecentInvoices();
         if (orderId) {
           router.replace("/billing");
         }
@@ -444,9 +477,96 @@ function BillingWorkspace() {
       isInterState,
       selectedRetailer,
       computed,
+      loadRecentInvoices,
       router,
     ]
   );
+
+  async function handleReprintInvoice(inv: (typeof recentInvoices)[number]) {
+    const { data: itemsData } = await supabase
+      .from("invoice_items")
+      .select(
+        "batch_no, hsn_code, uom_used, qty, free_qty, rate, discount_percent, taxable_amount, gst_percent, cgst_amount, sgst_amount, igst_amount, line_total, product:products(name, primary_uom, secondary_uom)"
+      )
+      .eq("invoice_id", inv.id);
+
+    const dbItems = (itemsData ?? []) as unknown as Array<{
+      batch_no: string;
+      hsn_code: string;
+      uom_used: "PRIMARY" | "SECONDARY";
+      qty: number;
+      free_qty: number;
+      rate: number;
+      discount_percent: number;
+      taxable_amount: number;
+      gst_percent: number;
+      cgst_amount: number;
+      sgst_amount: number;
+      igst_amount: number;
+      line_total: number;
+      product: { name: string; primary_uom: string; secondary_uom: string } | null;
+    }>;
+
+    const hsnMap = new Map<
+      string,
+      { hsn: string; taxable: number; cgst: number; sgst: number; igst: number; totalTax: number }
+    >();
+    const mapped = dbItems.map((it) => {
+      const h = hsnMap.get(it.hsn_code) ?? {
+        hsn: it.hsn_code,
+        taxable: 0,
+        cgst: 0,
+        sgst: 0,
+        igst: 0,
+        totalTax: 0,
+      };
+      h.taxable += Number(it.taxable_amount);
+      h.cgst += Number(it.cgst_amount);
+      h.sgst += Number(it.sgst_amount);
+      h.igst += Number(it.igst_amount);
+      h.totalTax += Number(it.cgst_amount) + Number(it.sgst_amount) + Number(it.igst_amount);
+      hsnMap.set(it.hsn_code, h);
+
+      return {
+        name: it.product?.name ?? "Item",
+        batchNo: it.batch_no || "FEFO",
+        hsnCode: it.hsn_code,
+        uomLabel:
+          it.uom_used === "PRIMARY"
+            ? it.product?.primary_uom ?? "Case"
+            : it.product?.secondary_uom ?? "Piece",
+        qty: Number(it.qty),
+        freeQty: Number(it.free_qty),
+        rate: Number(it.rate),
+        discountPercent: Number(it.discount_percent),
+        taxable: Number(it.taxable_amount),
+        gstPercent: Number(it.gst_percent),
+        cgst: Number(it.cgst_amount),
+        sgst: Number(it.sgst_amount),
+        igst: Number(it.igst_amount),
+        lineTotal: Number(it.line_total),
+      };
+    });
+
+    const ret = retailers.find((r) => r.id === inv.retailer_id) ?? null;
+    setPrintSnapshot({
+      invoiceNo: inv.invoice_no,
+      invoiceDate: inv.invoice_date,
+      invoiceMode: inv.invoice_type,
+      status: inv.status,
+      isInterState: inv.supply_type === "INTER_STATE",
+      retailer: ret,
+      items: mapped,
+      hsnBreakdown: Array.from(hsnMap.values()),
+      subtotal: Number(inv.subtotal_amount),
+      totalDiscount: Number(inv.discount_amount),
+      totalGst: Number(inv.total_gst_amount),
+      roundOff: Number(inv.round_off),
+      grandTotal: Number(inv.grand_total),
+      notes: inv.notes || "",
+    });
+    setTimeout(() => window.print(), 200);
+  }
 
   // Global keyboard shortcuts: Enter (inside table) adds row; Ctrl+S saves final invoice
   useEffect(() => {
@@ -1156,6 +1276,117 @@ function BillingWorkspace() {
             </button>
           </div>
         </footer>
+
+        {/* 6. Recent GST Invoices Register */}
+        <section
+          aria-label="Recent GST Invoices"
+          className="bg-surface border border-outline-subtle rounded-md shadow-sm overflow-hidden"
+        >
+          <div className="px-gutter-lg py-gutter-md border-b border-outline-subtle flex items-center justify-between">
+            <div>
+              <h2 className="font-title text-title-md text-on-surface">Recent GST Invoices</h2>
+              <p className="font-body text-body-sm text-on-surface-subtle">
+                Sequential financial-year GST bills with FEFO batch deductions
+              </p>
+            </div>
+            <span className="font-label text-label-sm text-primary tabular-nums">
+              {recentInvoices.length} recent bills
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead className="bg-surface-subtle border-b border-outline-subtle">
+                <tr>
+                  <th className="px-gutter-md py-gutter-sm font-label text-label-sm text-on-surface-muted">
+                    Invoice #
+                  </th>
+                  <th className="px-gutter-md py-gutter-sm font-label text-label-sm text-on-surface-muted">
+                    Date
+                  </th>
+                  <th className="px-gutter-md py-gutter-sm font-label text-label-sm text-on-surface-muted">
+                    Retailer
+                  </th>
+                  <th className="px-gutter-md py-gutter-sm font-label text-label-sm text-on-surface-muted">
+                    Type / Tax
+                  </th>
+                  <th className="px-gutter-md py-gutter-sm font-label text-label-sm text-on-surface-muted text-right">
+                    GST (₹)
+                  </th>
+                  <th className="px-gutter-md py-gutter-sm font-label text-label-sm text-on-surface-muted text-right">
+                    Grand Total
+                  </th>
+                  <th className="px-gutter-md py-gutter-sm font-label text-label-sm text-on-surface-muted">
+                    Status
+                  </th>
+                  <th className="px-gutter-md py-gutter-sm font-label text-label-sm text-on-surface-muted text-right">
+                    Action
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-subtle">
+                {recentInvoices.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-gutter-md py-gutter-lg text-center text-body-sm">
+                      No GST invoices saved yet.
+                    </td>
+                  </tr>
+                ) : (
+                  recentInvoices.map((inv) => (
+                    <tr key={inv.id} className="hover:bg-surface-canvas">
+                      <td className="px-gutter-md py-gutter-sm font-mono text-mono-sm text-on-surface">
+                        {inv.invoice_no}
+                      </td>
+                      <td className="px-gutter-md py-gutter-sm text-body-sm tabular-nums">
+                        {formatDateIN(inv.invoice_date)}
+                      </td>
+                      <td className="px-gutter-md py-gutter-sm">
+                        <div className="font-title text-title-sm text-on-surface">
+                          {inv.retailer?.shop_name ?? "—"}
+                        </div>
+                        <div className="font-mono text-mono-sm text-on-surface-subtle">
+                          {inv.retailer?.gstin || "B2C"}
+                        </div>
+                      </td>
+                      <td className="px-gutter-md py-gutter-sm text-body-sm">
+                        {inv.invoice_type} ·{" "}
+                        {inv.supply_type === "INTER_STATE" ? "IGST" : "CGST+SGST"}
+                      </td>
+                      <td className="px-gutter-md py-gutter-sm text-right tabular-nums text-body-sm">
+                        {formatINR(inv.total_gst_amount)}
+                      </td>
+                      <td className="px-gutter-md py-gutter-sm text-right tabular-nums font-label text-label-md">
+                        {formatINR(inv.grand_total)}
+                      </td>
+                      <td className="px-gutter-md py-gutter-sm">
+                        <span
+                          className={`inline-flex px-gutter-sm py-0.5 rounded-full font-label text-label-sm ${
+                            inv.status === "DRAFT"
+                              ? "bg-warning-container text-on-warning-container"
+                              : "bg-success-container text-on-success-container"
+                          }`}
+                        >
+                          {inv.status}
+                        </span>
+                      </td>
+                      <td className="px-gutter-md py-gutter-sm text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleReprintInvoice(inv)}
+                          className="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-outline-subtle hover:bg-surface-subtle font-label text-label-sm text-primary"
+                        >
+                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                            print
+                          </span>
+                          <span>Print A4/A5</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
       </main>
 
       {/* Clean A4/A5 Print-Ready GST Tax Invoice */}
