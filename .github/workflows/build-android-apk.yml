@@ -34,6 +34,46 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Google Maven Central Mirror (avoids Maven Central 429 rate-limits)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/00-maven-mirror.gradle
+          def MIRROR_URL = "https://maven-central.storage-download.googleapis.com/maven2"
+
+          def rewriteMavenCentral = { repo ->
+              def u = repo.url.toString()
+              if (u.startsWith("https://repo.maven.apache.org/maven2") || u.startsWith("https://repo1.maven.org/maven2")) {
+                  repo.url = uri(MIRROR_URL)
+              }
+          }
+
+          def patchRepos = { repos ->
+              if (repos == null) return
+              repos.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).each(rewriteMavenCentral)
+              if (!repos.any { it.name == "GoogleMavenCentralMirror" }) {
+                  def m = repos.maven {
+                      name = "GoogleMavenCentralMirror"
+                      url = uri(MIRROR_URL)
+                  }
+                  repos.remove(m)
+                  repos.add(0, m)
+              }
+          }
+
+          gradle.settingsEvaluated { settings ->
+              patchRepos(settings.pluginManagement.repositories)
+              patchRepos(settings.dependencyResolutionManagement.repositories)
+          }
+
+          gradle.allprojects { proj ->
+              proj.buildscript.repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach(rewriteMavenCentral)
+              proj.repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach(rewriteMavenCentral)
+          }
+          EOF
+
       - name: Setup Flutter (Stable)
         uses: subosito/flutter-action@v2
         with:
@@ -70,7 +110,7 @@ jobs:
           if [ -n "$SB_URL" ] && [ -n "$SB_KEY" ]; then
             ARGS="--dart-define=SUPABASE_URL=$SB_URL --dart-define=SUPABASE_ANON_KEY=$SB_KEY"
           fi
-          flutter build apk --"$MODE" $ARGS
+          flutter build apk --"$MODE" $ARGS || (sleep 15 && flutter build apk --"$MODE" $ARGS)
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
