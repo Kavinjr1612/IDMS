@@ -46,7 +46,7 @@ export default function LoginPage() {
               IDMS Office Desk
             </h1>
             <p className="font-body text-body-sm text-on-surface-subtle">
-              Sign in with your Owner or Billing Clerk account
+              Sign in with your Owner account
             </p>
           </div>
         </div>

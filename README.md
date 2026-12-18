@@ -22,8 +22,7 @@ IDMS/
 
 ## User Roles (RBAC)
 
-- **`owner`**: Full access across all brands, masters, purchase rates, profit margins, billing, reports, and full JSON/CSV backup export.
-- **`billing_clerk`**: Stock inward, GST invoice generation, order-to-invoice conversion, and payment collection entry (blocked from purchase rates and profit margins).
+- **`owner`**: Full Web Admin & mobile access across all brands, masters, purchase rates, profit margins, stock inward, GST billing, collections, reports, and full JSON/CSV backup export.
 - **`salesman`**: Mobile app access scoped strictly to assigned Beats (blocked from purchase rates, profits, and other salesmen's data).
 
 ## Delivery Phases

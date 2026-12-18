@@ -127,12 +127,7 @@ export function AppLayout({
     else setInternalSearch(val);
   };
 
-  const roleLabel =
-    profile?.role === "owner"
-      ? "Owner"
-      : profile?.role === "billing_clerk"
-        ? "Billing Clerk"
-        : "Staff";
+  const roleLabel = profile?.role === "owner" ? "Owner" : "Salesman";
 
   return (
     <div className="min-h-screen flex bg-surface-canvas">
@@ -323,7 +318,31 @@ export function AppLayout({
         </header>
 
         {/* Page Content */}
-        <div className="flex-1 min-w-0 flex flex-col">{children}</div>
+        <div className="flex-1 min-w-0 flex flex-col">
+          {profile && profile.role !== "owner" ? (
+            <main className="flex-1 flex items-center justify-center p-gutter-xl">
+              <div className="max-w-md bg-surface border border-outline-subtle rounded-md p-gutter-xl shadow-sm text-center flex flex-col gap-gutter-md">
+                <h1 className="font-headline text-headline-md text-on-surface">
+                  Owner Access Required
+                </h1>
+                <p className="font-body text-body-md text-on-surface-muted">
+                  This account ({profile.full_name}) is a Field Salesman account. Please use the
+                  IDMS Android App for field orders and collections, or sign in with an Owner
+                  account.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="bg-primary hover:bg-primary-hover text-on-primary px-gutter-lg py-gutter-sm rounded font-label text-label-md"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </main>
+          ) : (
+            children
+          )}
+        </div>
       </div>
     </div>
   );

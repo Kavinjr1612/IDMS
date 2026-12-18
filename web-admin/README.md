@@ -5,7 +5,7 @@ Next.js (App Router) + TypeScript + Tailwind CSS frontend hosted on Vercel Free 
 ## Planned Structure (`src/`)
 
 - `app/` — App Router pages (Phase 4 minimal unstyled shells for Stitch UI integration)
-  - `(auth)/login/` — Staff login (`owner`, `billing_clerk`)
+  - `(auth)/login/` — Owner login (`owner`)
   - `(dashboard)/` — Role-aware overview
   - `masters/` — Dynamic Brands, Products (HSN/GST/2-level UOM), Beats, Retailers
   - `inventory/` — Stock inward by batch/expiry & immutable `stock_ledger` viewer

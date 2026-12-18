@@ -198,7 +198,7 @@ export default function BeatsPage() {
                 Registered Users &amp; Field Salesmen
               </h2>
               <p className="font-body text-body-sm text-on-surface-subtle">
-                Active Owner, Billing Desk, and Salesman accounts in Supabase
+                Active Owner and Field Salesman accounts in Supabase
               </p>
             </div>
             <span className="font-label text-label-sm text-primary tabular-nums">
@@ -243,9 +243,7 @@ export default function BeatsPage() {
                         className={`inline-flex px-gutter-sm py-0.5 rounded-full font-label text-label-sm ${
                           u.role === "owner"
                             ? "bg-primary-container text-on-primary-container"
-                            : u.role === "billing_clerk"
-                              ? "bg-warning-container text-on-warning-container"
-                              : "bg-success-container text-on-success-container"
+                            : "bg-success-container text-on-success-container"
                         }`}
                       >
                         {u.role}

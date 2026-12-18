@@ -13,7 +13,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   full_name TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('owner', 'billing_clerk', 'salesman')),
+  role TEXT NOT NULL CHECK (role IN ('owner', 'salesman')),
   phone TEXT,
   territory_code TEXT,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -59,7 +59,7 @@ DECLARE
   v_role TEXT;
 BEGIN
   v_role := COALESCE(NEW.raw_user_meta_data->>'role', 'salesman');
-  IF v_role NOT IN ('owner', 'billing_clerk', 'salesman') THEN
+  IF v_role NOT IN ('owner', 'salesman') THEN
     v_role := 'salesman';
   END IF;
 
@@ -120,7 +120,7 @@ CREATE INDEX IF NOT EXISTS idx_products_brand ON public.products(brand_id);
 CREATE INDEX IF NOT EXISTS idx_products_name ON public.products(name);
 
 -- Strictly isolated table for Purchase Rates (owner-only via RLS)
--- Prevents billing_clerk & salesman from reading purchase rates or profit margins
+-- Prevents salesman from reading purchase rates or profit margins
 CREATE TABLE IF NOT EXISTS public.product_costs (
   product_id UUID PRIMARY KEY REFERENCES public.products(id) ON DELETE CASCADE,
   purchase_rate NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (purchase_rate >= 0), -- Per primary UOM
@@ -492,8 +492,8 @@ DECLARE
   v_qty_base INTEGER;
   v_final_exp DATE;
 BEGIN
-  IF v_role NOT IN ('owner', 'billing_clerk') THEN
-    RAISE EXCEPTION 'Permission denied: only owner or billing_clerk can inward stock.';
+  IF v_role <> 'owner' THEN
+    RAISE EXCEPTION 'Permission denied: only owner can inward stock.';
   END IF;
 
   SELECT * INTO v_prod FROM public.products WHERE id = p_product_id;
@@ -620,8 +620,8 @@ DECLARE
   v_rounded_grand NUMERIC(12,2) := 0;
   v_round_off NUMERIC(8,2) := 0;
 BEGIN
-  IF v_role NOT IN ('owner', 'billing_clerk') THEN
-    RAISE EXCEPTION 'Permission denied: only owner or billing_clerk can generate GST invoices.';
+  IF v_role <> 'owner' THEN
+    RAISE EXCEPTION 'Permission denied: only owner can generate GST invoices.';
   END IF;
 
   IF jsonb_array_length(p_items) = 0 THEN
@@ -897,7 +897,7 @@ DECLARE
   v_alloc NUMERIC(12,2);
   v_inv_id UUID;
 BEGIN
-  IF v_role NOT IN ('owner', 'billing_clerk', 'salesman') THEN
+  IF v_role NOT IN ('owner', 'salesman') THEN
     RAISE EXCEPTION 'Unauthorized';
   END IF;
 
@@ -1272,7 +1272,7 @@ WHERE i.status = 'FINAL'
 GROUP BY date_trunc('month', i.invoice_date)::DATE, ii.hsn_code, p.primary_uom, ii.gst_percent;
 
 -- ----------------------------------------------------------------------------
--- 10. ROW-LEVEL SECURITY (RLS) POLICIES FOR owner, billing_clerk, salesman
+-- 10. ROW-LEVEL SECURITY (RLS) POLICIES FOR owner AND salesman
 -- ----------------------------------------------------------------------------
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
@@ -1296,32 +1296,32 @@ ALTER TABLE public.sync_logs ENABLE ROW LEVEL SECURITY;
 
 -- PROFILES
 CREATE POLICY profiles_select ON public.profiles FOR SELECT TO authenticated
-  USING (id = auth.uid() OR public.current_user_role() IN ('owner', 'billing_clerk'));
+  USING (id = auth.uid() OR public.current_user_role() = 'owner');
 CREATE POLICY profiles_owner_all ON public.profiles FOR ALL TO authenticated
   USING (public.current_user_role() = 'owner')
   WITH CHECK (public.current_user_role() = 'owner');
 
 -- COMPANY SETTINGS
 CREATE POLICY company_select ON public.company_settings FOR SELECT TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk', 'salesman'));
+  USING (public.current_user_role() IN ('owner', 'salesman'));
 CREATE POLICY company_owner_write ON public.company_settings FOR ALL TO authenticated
   USING (public.current_user_role() = 'owner')
   WITH CHECK (public.current_user_role() = 'owner');
 
--- BRANDS & PRODUCTS (Readable by all active roles; writable by owner & billing_clerk)
+-- BRANDS & PRODUCTS (Readable by owner & salesman; writable by owner)
 CREATE POLICY brands_select ON public.brands FOR SELECT TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk', 'salesman'));
+  USING (public.current_user_role() IN ('owner', 'salesman'));
 CREATE POLICY brands_write ON public.brands FOR ALL TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk'))
-  WITH CHECK (public.current_user_role() IN ('owner', 'billing_clerk'));
+  USING (public.current_user_role() = 'owner')
+  WITH CHECK (public.current_user_role() = 'owner');
 
 CREATE POLICY products_select ON public.products FOR SELECT TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk', 'salesman'));
+  USING (public.current_user_role() IN ('owner', 'salesman'));
 CREATE POLICY products_write ON public.products FOR ALL TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk'))
-  WITH CHECK (public.current_user_role() IN ('owner', 'billing_clerk'));
+  USING (public.current_user_role() = 'owner')
+  WITH CHECK (public.current_user_role() = 'owner');
 
--- PRODUCT COSTS & INVOICE ITEM COSTS (STRICTLY OWNER ONLY — blocks purchase rates & profit margins)
+-- PRODUCT COSTS & INVOICE ITEM COSTS (STRICTLY OWNER ONLY — blocks purchase rates & profit margins from salesmen)
 CREATE POLICY product_costs_owner_only ON public.product_costs FOR ALL TO authenticated
   USING (public.current_user_role() = 'owner')
   WITH CHECK (public.current_user_role() = 'owner');
@@ -1332,58 +1332,58 @@ CREATE POLICY invoice_item_costs_owner_only ON public.invoice_item_costs FOR ALL
 
 -- PRODUCT BATCHES & STOCK LEDGER
 CREATE POLICY batches_select ON public.product_batches FOR SELECT TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk', 'salesman'));
+  USING (public.current_user_role() IN ('owner', 'salesman'));
 CREATE POLICY batches_write ON public.product_batches FOR ALL TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk'))
-  WITH CHECK (public.current_user_role() IN ('owner', 'billing_clerk'));
+  USING (public.current_user_role() = 'owner')
+  WITH CHECK (public.current_user_role() = 'owner');
 
 CREATE POLICY stock_ledger_select ON public.stock_ledger FOR SELECT TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk'));
+  USING (public.current_user_role() = 'owner');
 CREATE POLICY stock_ledger_insert ON public.stock_ledger FOR INSERT TO authenticated
-  WITH CHECK (public.current_user_role() IN ('owner', 'billing_clerk'));
+  WITH CHECK (public.current_user_role() = 'owner');
 
 -- BEATS & RETAILERS (Salesmen see ONLY their assigned beats & retailers)
 CREATE POLICY beats_select ON public.beats FOR SELECT TO authenticated
   USING (
-    public.current_user_role() IN ('owner', 'billing_clerk')
+    public.current_user_role() = 'owner'
     OR (public.current_user_role() = 'salesman' AND salesman_id = auth.uid())
   );
 CREATE POLICY beats_write ON public.beats FOR ALL TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk'))
-  WITH CHECK (public.current_user_role() IN ('owner', 'billing_clerk'));
+  USING (public.current_user_role() = 'owner')
+  WITH CHECK (public.current_user_role() = 'owner');
 
 CREATE POLICY retailers_select ON public.retailers FOR SELECT TO authenticated
   USING (
-    public.current_user_role() IN ('owner', 'billing_clerk')
+    public.current_user_role() = 'owner'
     OR (
       public.current_user_role() = 'salesman'
       AND EXISTS (SELECT 1 FROM public.beats b WHERE b.id = retailers.beat_id AND b.salesman_id = auth.uid())
     )
   );
 CREATE POLICY retailers_write ON public.retailers FOR ALL TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk'))
-  WITH CHECK (public.current_user_role() IN ('owner', 'billing_clerk'));
+  USING (public.current_user_role() = 'owner')
+  WITH CHECK (public.current_user_role() = 'owner');
 
 -- SALES ORDERS & ITEMS
 CREATE POLICY sales_orders_select ON public.sales_orders FOR SELECT TO authenticated
   USING (
-    public.current_user_role() IN ('owner', 'billing_clerk')
+    public.current_user_role() = 'owner'
     OR (public.current_user_role() = 'salesman' AND salesman_id = auth.uid())
   );
 CREATE POLICY sales_orders_insert ON public.sales_orders FOR INSERT TO authenticated
   WITH CHECK (
-    public.current_user_role() IN ('owner', 'billing_clerk')
+    public.current_user_role() = 'owner'
     OR (public.current_user_role() = 'salesman' AND salesman_id = auth.uid())
   );
 CREATE POLICY sales_orders_update ON public.sales_orders FOR UPDATE TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk'));
+  USING (public.current_user_role() = 'owner');
 
 CREATE POLICY sales_order_items_select ON public.sales_order_items FOR SELECT TO authenticated
   USING (
     EXISTS (
       SELECT 1 FROM public.sales_orders so
       WHERE so.id = sales_order_items.order_id
-        AND (public.current_user_role() IN ('owner', 'billing_clerk') OR so.salesman_id = auth.uid())
+        AND (public.current_user_role() = 'owner' OR so.salesman_id = auth.uid())
     )
   );
 CREATE POLICY sales_order_items_insert ON public.sales_order_items FOR INSERT TO authenticated
@@ -1391,18 +1391,18 @@ CREATE POLICY sales_order_items_insert ON public.sales_order_items FOR INSERT TO
     EXISTS (
       SELECT 1 FROM public.sales_orders so
       WHERE so.id = sales_order_items.order_id
-        AND (public.current_user_role() IN ('owner', 'billing_clerk') OR so.salesman_id = auth.uid())
+        AND (public.current_user_role() = 'owner' OR so.salesman_id = auth.uid())
     )
   );
 
 -- INVOICES, SEQUENCES & ITEMS (Salesmen can read unpaid invoices ONLY for their assigned retailers to link collections)
 CREATE POLICY invoice_seq_office ON public.invoice_sequences FOR ALL TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk'))
-  WITH CHECK (public.current_user_role() IN ('owner', 'billing_clerk'));
+  USING (public.current_user_role() = 'owner')
+  WITH CHECK (public.current_user_role() = 'owner');
 
 CREATE POLICY invoices_select ON public.invoices FOR SELECT TO authenticated
   USING (
-    public.current_user_role() IN ('owner', 'billing_clerk')
+    public.current_user_role() = 'owner'
     OR (
       public.current_user_role() = 'salesman'
       AND EXISTS (
@@ -1413,37 +1413,37 @@ CREATE POLICY invoices_select ON public.invoices FOR SELECT TO authenticated
     )
   );
 CREATE POLICY invoices_write ON public.invoices FOR ALL TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk'))
-  WITH CHECK (public.current_user_role() IN ('owner', 'billing_clerk'));
+  USING (public.current_user_role() = 'owner')
+  WITH CHECK (public.current_user_role() = 'owner');
 
 CREATE POLICY invoice_items_select ON public.invoice_items FOR SELECT TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk'));
+  USING (public.current_user_role() = 'owner');
 CREATE POLICY invoice_items_write ON public.invoice_items FOR ALL TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk'))
-  WITH CHECK (public.current_user_role() IN ('owner', 'billing_clerk'));
+  USING (public.current_user_role() = 'owner')
+  WITH CHECK (public.current_user_role() = 'owner');
 
 -- PAYMENTS & ALLOCATIONS
 CREATE POLICY payments_select ON public.payments FOR SELECT TO authenticated
   USING (
-    public.current_user_role() IN ('owner', 'billing_clerk')
+    public.current_user_role() = 'owner'
     OR (public.current_user_role() = 'salesman' AND collected_by = auth.uid())
   );
 CREATE POLICY payments_insert ON public.payments FOR INSERT TO authenticated
   WITH CHECK (
-    public.current_user_role() IN ('owner', 'billing_clerk')
+    public.current_user_role() = 'owner'
     OR (public.current_user_role() = 'salesman' AND collected_by = auth.uid())
   );
 CREATE POLICY payments_update ON public.payments FOR UPDATE TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk'));
+  USING (public.current_user_role() = 'owner');
 
 CREATE POLICY payment_allocations_select ON public.payment_allocations FOR SELECT TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk'));
+  USING (public.current_user_role() = 'owner');
 CREATE POLICY payment_allocations_write ON public.payment_allocations FOR ALL TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk'))
-  WITH CHECK (public.current_user_role() IN ('owner', 'billing_clerk'));
+  USING (public.current_user_role() = 'owner')
+  WITH CHECK (public.current_user_role() = 'owner');
 
 -- SYNC LOGS
 CREATE POLICY sync_logs_select ON public.sync_logs FOR SELECT TO authenticated
-  USING (public.current_user_role() IN ('owner', 'billing_clerk') OR user_id = auth.uid());
+  USING (public.current_user_role() = 'owner' OR user_id = auth.uid());
 CREATE POLICY sync_logs_insert ON public.sync_logs FOR INSERT TO authenticated
   WITH CHECK (user_id = auth.uid());

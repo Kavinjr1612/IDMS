@@ -14,7 +14,7 @@ flowchart LR
 
     subgraph Cloud["Supabase Free Tier (PostgreSQL + Auth + RLS)"]
         AUTH["Supabase Auth (JWT + Role Claims)"]
-        RLS["Row-Level Security (owner / billing_clerk / salesman)"]
+        RLS["Row-Level Security (owner / salesman)"]
         DB[("PostgreSQL Core Tables & Views")]
         RPC["Transactional RPCs (FEFO, GST Invoice, Sync)"]
         AUTH --> RLS --> DB
@@ -61,9 +61,9 @@ flowchart LR
 4. App marks local rows `SYNCED` with `server_id` and `synced_at`.
 
 ### D. Office Billing & FEFO GST Invoicing (Web Admin: Online Only)
-1. **Stock Inward:** `owner` or `billing_clerk` records supplier purchase inward by `batch_no` and `expiry_date` → creates/updates `stock_batches` and appends an `INWARD` row to immutable `stock_ledger`.
+1. **Stock Inward:** `owner` records supplier purchase inward by `batch_no` and `expiry_date` → creates/updates `product_batches` and appends an `INWARD` row to immutable `stock_ledger`.
 2. **Order Conversion / Direct Billing:**
-   - Billing clerk opens synced `sales_orders` (or creates a direct bill) and clicks **Generate GST Invoice**.
+   - Owner opens synced `sales_orders` (or creates a direct bill) and clicks **Generate GST Invoice**.
    - PostgreSQL RPC `create_gst_invoice(...)` runs inside a **serializable/locked transaction**:
      1. **Sequential FY Invoice Numbering:** Atomically increments per-financial-year counter (`invoice_sequences`), formatting max 16 chars (e.g., `INV/26-27/0001`).
      2. **FEFO Stock Deduction:** Queries `stock_batches` for each product ordered by `expiry_date ASC NULLS LAST, created_at ASC` (`FOR UPDATE`), deducts billed + free quantities across earliest-expiring batches, and appends `SALE` rows to `stock_ledger`.
@@ -77,16 +77,16 @@ flowchart LR
 
 ## 3. Role-Based Access Control (RBAC Matrix via Supabase RLS)
 
-| Capability / Data | `owner` | `billing_clerk` | `salesman` |
-| :--- | :---: | :---: | :---: |
-| Masters CRUD (Brands, Products, Beats, Retailers) | Full | Read + Limited Edit (no purchase rate) | Read Assigned Beats & Catalog only |
-| View `purchase_rate` & Profit Margins | Yes | **Blocked** (RLS/View) | **Blocked** (RLS/View) |
-| Stock Inward & `stock_ledger` | Full | Inward + View | Available Qty summary only |
-| Book Field Orders & Offline Collections | Yes | Yes | Assigned Beats only |
-| Generate Sequential GST Invoices (FEFO) | Yes | Yes | **No** (Orders only) |
-| Payment Entry & Bill Allocation | Yes | Yes | Collection entry only |
-| GSTR-1 / HSN Summary Exports | Yes | Yes | **No** |
-| Full JSON / CSV Backup Export | Yes | **No** | **No** |
+| Capability / Data | `owner` | `salesman` |
+| :--- | :---: | :---: |
+| Masters CRUD (Brands, Products, Beats, Retailers) | Full | Read Assigned Beats & Catalog only |
+| View `purchase_rate` & Profit Margins | Yes | **Blocked** (RLS) |
+| Stock Inward & `stock_ledger` | Full | Available Qty summary only |
+| Book Field Orders & Offline Collections | Yes | Assigned Beats only |
+| Generate Sequential GST Invoices (FEFO) | Yes | **No** (Orders only) |
+| Payment Entry & Bill Allocation | Yes | Collection entry only |
+| GSTR-1 / HSN Summary Exports | Yes | **No** |
+| Full JSON / CSV Backup Export | Yes | **No** |
 
 ---
 
