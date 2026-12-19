@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AppLayout } from "@/components/AppLayout";
 import { createClient } from "@/lib/supabase/client";
 import { fetchBillingBootstrap } from "@/services/idms";
+import { calculateGstInvoice, validateInvoiceLine } from "@/lib/billing-math";
 import { formatDateIN, formatINR } from "@/lib/format";
 import type {
   CompanySettings,
@@ -275,76 +276,10 @@ function BillingWorkspace() {
     setRows((prev) => (prev.length > 1 ? prev.filter((r) => r.uid !== uid) : prev));
   }
 
-  const computed = useMemo(() => {
-    let subtotal = 0;
-    let totalDiscount = 0;
-    let totalTaxable = 0;
-    let totalCgst = 0;
-    let totalSgst = 0;
-    let totalIgst = 0;
-    let freeUnits = 0;
-
-    const hsnMap = new Map<
-      string,
-      { hsn: string; taxable: number; cgst: number; sgst: number; igst: number; totalTax: number }
-    >();
-
-    const rowCalcs = rows.map((r) => {
-      const gross = r.qty * r.rate;
-      const discAmt = gross * (r.discountPercent / 100);
-      const taxable = gross - discAmt;
-      const gstAmt = taxable * (r.gstPercent / 100);
-      const cgst = isInterState ? 0 : gstAmt / 2;
-      const sgst = isInterState ? 0 : gstAmt / 2;
-      const igst = isInterState ? gstAmt : 0;
-      const lineTotal = taxable + gstAmt;
-
-      if (r.productId) {
-        subtotal += gross;
-        totalDiscount += discAmt;
-        totalTaxable += taxable;
-        totalCgst += cgst;
-        totalSgst += sgst;
-        totalIgst += igst;
-        freeUnits += r.freeQty;
-
-        const hsn = (r.hsnCode || "0000").trim();
-        const existing = hsnMap.get(hsn) ?? {
-          hsn,
-          taxable: 0,
-          cgst: 0,
-          sgst: 0,
-          igst: 0,
-          totalTax: 0,
-        };
-        existing.taxable += taxable;
-        existing.cgst += cgst;
-        existing.sgst += sgst;
-        existing.igst += igst;
-        existing.totalTax += gstAmt;
-        hsnMap.set(hsn, existing);
-      }
-
-      return { uid: r.uid, lineTotal };
-    });
-
-    const totalGst = totalCgst + totalSgst + totalIgst;
-    const exactGrand = totalTaxable + totalGst;
-    const grandTotal = Math.round(exactGrand);
-    const roundOff = grandTotal - exactGrand;
-
-    return {
-      rowTotals: new Map(rowCalcs.map((x) => [x.uid, x.lineTotal])),
-      hsnBreakdown: Array.from(hsnMap.values()),
-      subtotal,
-      totalDiscount,
-      totalGst,
-      roundOff,
-      grandTotal,
-      freeUnits,
-      activeItemCount: rows.filter((r) => Boolean(r.productId && r.qty > 0)).length,
-    };
-  }, [rows, isInterState]);
+  const computed = useMemo(
+    () => calculateGstInvoice(rows, isInterState),
+    [rows, isInterState]
+  );
 
   const handleSave = useCallback(
     async (mode: "DRAFT" | "FINAL_PRINT") => {
@@ -357,23 +292,30 @@ function BillingWorkspace() {
         return;
       }
 
-      const validItems = rows
-        .filter((r) => r.productId && (r.qty > 0 || r.freeQty > 0))
-        .map((r) => ({
-          product_id: r.productId,
-          uom_used: r.uomUsed,
-          qty: r.qty,
-          free_qty: r.freeQty,
-          rate: r.rate,
-          discount_percent: r.discountPercent,
-          gst_percent: r.gstPercent,
-          hsn_code: r.hsnCode,
-        }));
-
-      if (validItems.length === 0) {
+      const selectedRows = rows.filter((r) => Boolean(r.productId));
+      if (selectedRows.length === 0) {
         setErrorMsg("Add at least one valid product row.");
         return;
       }
+
+      for (const r of selectedRows) {
+        const invalidMsg = validateInvoiceLine(r);
+        if (invalidMsg) {
+          setErrorMsg(invalidMsg);
+          return;
+        }
+      }
+
+      const validItems = selectedRows.map((r) => ({
+        product_id: r.productId,
+        uom_used: r.uomUsed,
+        qty: r.qty,
+        free_qty: r.freeQty,
+        rate: r.rate,
+        discount_percent: r.discountPercent,
+        gst_percent: r.gstPercent,
+        hsn_code: r.hsnCode,
+      }));
 
       setSaving(true);
       try {

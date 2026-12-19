@@ -18,49 +18,139 @@ class SyncResult {
   });
 }
 
-class SyncService {
-  final AppDatabase db;
+abstract class RemoteSyncGateway {
+  String? get currentUserId;
+  Future<Map<String, dynamic>?> fetchProfile(String userId);
+  Future<List<Map<String, dynamic>>> fetchActiveBeats();
+  Future<List<Map<String, dynamic>>> fetchActiveRetailerBalances();
+  Future<List<Map<String, dynamic>>> fetchActiveProducts();
+  Future<List<Map<String, dynamic>>> fetchActiveBatches();
+  Future<List<Map<String, dynamic>>> fetchFinalInvoices();
+  Future<void> logSyncPull(String userId, int recordsCount);
+  Future<String> pushSalesmanOrder(Map<String, dynamic> params);
+  Future<String> pushPaymentAllocation(Map<String, dynamic> params);
+}
+
+class SupabaseRemoteSyncGateway implements RemoteSyncGateway {
   final SupabaseClient supabase;
 
-  SyncService({required this.db, required this.supabase});
+  SupabaseRemoteSyncGateway(this.supabase);
 
-  /// Morning Pull Sync: downloads assigned Beats, Retailers, Catalog, Stock & Open Invoices into SQLite
+  @override
+  String? get currentUserId => supabase.auth.currentUser?.id;
+
+  @override
+  Future<Map<String, dynamic>?> fetchProfile(String userId) {
+    return supabase
+        .from('profiles')
+        .select('full_name, territory_code')
+        .eq('id', userId)
+        .maybeSingle();
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchActiveBeats() async {
+    final res = await supabase
+        .from('beats')
+        .select('id, name, code, day_of_week, salesman_id')
+        .eq('is_active', true);
+    return List<Map<String, dynamic>>.from(res as List);
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchActiveRetailerBalances() async {
+    final res = await supabase.from('retailer_balances_view').select('*').eq('is_active', true);
+    return List<Map<String, dynamic>>.from(res as List);
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchActiveProducts() async {
+    final res = await supabase
+        .from('products')
+        .select('*, brand:brands(id, name)')
+        .eq('is_active', true);
+    return List<Map<String, dynamic>>.from(res as List);
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchActiveBatches() async {
+    final res = await supabase
+        .from('product_batches')
+        .select('product_id, qty_available_base')
+        .eq('is_active', true);
+    return List<Map<String, dynamic>>.from(res as List);
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchFinalInvoices() async {
+    final res = await supabase
+        .from('invoices')
+        .select('id, retailer_id, invoice_no, invoice_date, grand_total, paid_amount')
+        .eq('status', 'FINAL');
+    return List<Map<String, dynamic>>.from(res as List);
+  }
+
+  @override
+  Future<void> logSyncPull(String userId, int recordsCount) async {
+    await supabase.from('sync_logs').insert({
+      'user_id': userId,
+      'direction': 'PULL',
+      'records_count': recordsCount,
+    });
+  }
+
+  @override
+  Future<String> pushSalesmanOrder(Map<String, dynamic> params) async {
+    final serverId = await supabase.rpc('sync_salesman_order', params: params);
+    return serverId.toString();
+  }
+
+  @override
+  Future<String> pushPaymentAllocation(Map<String, dynamic> params) async {
+    final serverId = await supabase.rpc('record_payment_with_allocations', params: params);
+    return serverId.toString();
+  }
+}
+
+class SyncService {
+  final AppDatabase db;
+  final RemoteSyncGateway gateway;
+  Future<SyncResult>? _activePushFuture;
+
+  SyncService({
+    required this.db,
+    SupabaseClient? supabase,
+    RemoteSyncGateway? gateway,
+  }) : gateway = gateway ?? SupabaseRemoteSyncGateway(supabase ?? Supabase.instance.client);
+
+  /// Morning Pull Sync: downloads assigned Beats, all active Retailers, Catalog, Stock & Open Invoices into SQLite
   Future<SyncResult> morningPullSync() async {
     try {
-      final user = supabase.auth.currentUser;
-      if (user == null) {
+      final userId = gateway.currentUserId;
+      if (userId == null) {
         return const SyncResult(error: 'Not signed in.');
       }
 
-      final profileRes = await supabase
-          .from('profiles')
-          .select('full_name, territory_code')
-          .eq('id', user.id)
-          .maybeSingle();
-
+      final profileRes = await gateway.fetchProfile(userId);
       if (profileRes != null) {
         await db.setMeta('salesman_name', (profileRes['full_name'] ?? 'Salesman').toString());
         await db.setMeta('territory_code', (profileRes['territory_code'] ?? 'FIELD').toString());
       }
 
-      // Pull assigned beats, all active retailers (for All Shops + Today's Beat), catalog, stock & open invoices
       final results = await Future.wait([
-        supabase.from('beats').select('id, name, code, day_of_week, salesman_id').eq('is_active', true),
-        supabase.from('retailer_balances_view').select('*').eq('is_active', true),
-        supabase.from('products').select('*, brand:brands(id, name)').eq('is_active', true),
-        supabase.from('product_batches').select('product_id, qty_available_base').eq('is_active', true),
-        supabase
-            .from('invoices')
-            .select('id, retailer_id, invoice_no, invoice_date, grand_total, paid_amount')
-            .eq('status', 'FINAL'),
+        gateway.fetchActiveBeats(),
+        gateway.fetchActiveRetailerBalances(),
+        gateway.fetchActiveProducts(),
+        gateway.fetchActiveBatches(),
+        gateway.fetchFinalInvoices(),
       ]);
 
-      final allBeatsData = List<Map<String, dynamic>>.from(results[0] as List);
-      final beatsData = allBeatsData.where((b) => b['salesman_id'] == user.id).toList();
-      final retailersData = List<Map<String, dynamic>>.from(results[1] as List);
-      final productsData = List<Map<String, dynamic>>.from(results[2] as List);
-      final batchesData = List<Map<String, dynamic>>.from(results[3] as List);
-      final invoicesData = List<Map<String, dynamic>>.from(results[4] as List);
+      final allBeatsData = results[0];
+      final beatsData = allBeatsData.where((b) => b['salesman_id'] == userId).toList();
+      final retailersData = results[1];
+      final productsData = results[2];
+      final batchesData = results[3];
+      final invoicesData = results[4];
 
       // Aggregate available base stock per product across all active batches
       final stockByProduct = <String, int>{};
@@ -148,12 +238,7 @@ class SyncService {
         openInvoices: openInvoicesComp,
       );
 
-      await supabase.from('sync_logs').insert({
-        'user_id': user.id,
-        'direction': 'PULL',
-        'records_count': retailersComp.length + productsComp.length,
-      });
-
+      await gateway.logSyncPull(userId, retailersComp.length + productsComp.length);
       return const SyncResult(pullCompleted: true);
     } catch (e) {
       return SyncResult(error: friendlyErrorMessage(e));
@@ -161,7 +246,18 @@ class SyncService {
   }
 
   /// Push Sync: uploads all PENDING_SYNC orders & payments idempotently via client_tx_id
-  Future<SyncResult> pushPendingRecords() async {
+  Future<SyncResult> pushPendingRecords() {
+    if (_activePushFuture != null) {
+      return _activePushFuture!;
+    }
+    final future = _runPushPendingRecords().whenComplete(() {
+      _activePushFuture = null;
+    });
+    _activePushFuture = future;
+    return future;
+  }
+
+  Future<SyncResult> _runPushPendingRecords() async {
     int ordersSynced = 0;
     int paymentsSynced = 0;
     try {
@@ -181,7 +277,7 @@ class SyncService {
             )
             .toList();
 
-        final serverId = await supabase.rpc('sync_salesman_order', params: {
+        final serverId = await gateway.pushSalesmanOrder({
           'p_client_tx_id': ord.clientTxId,
           'p_retailer_id': ord.retailerId,
           'p_order_date': ord.orderDate,
@@ -189,7 +285,7 @@ class SyncService {
           'p_items': payload,
         });
 
-        await db.markOrderSynced(ord.clientTxId, serverId.toString());
+        await db.markOrderSynced(ord.clientTxId, serverId);
         ordersSynced++;
       }
 
@@ -199,7 +295,7 @@ class SyncService {
             .map((e) => e.toString())
             .toList();
 
-        final serverId = await supabase.rpc('record_payment_with_allocations', params: {
+        final serverId = await gateway.pushPaymentAllocation({
           'p_retailer_id': pay.retailerId,
           'p_payment_mode': pay.paymentMode,
           'p_amount': pay.amount,
@@ -210,7 +306,7 @@ class SyncService {
           'p_invoice_ids': invoiceIds,
         });
 
-        await db.markPaymentSynced(pay.clientTxId, serverId.toString());
+        await db.markPaymentSynced(pay.clientTxId, serverId);
         paymentsSynced++;
       }
 

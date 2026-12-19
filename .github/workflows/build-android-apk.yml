@@ -97,6 +97,9 @@ jobs:
       - name: Analyze Dart code
         run: flutter analyze --no-fatal-infos
 
+      - name: Run Flutter unit & offline sync tests
+        run: flutter test
+
       - name: Build Android APK
         env:
           SB_URL: ${{ secrets.SUPABASE_URL }}
