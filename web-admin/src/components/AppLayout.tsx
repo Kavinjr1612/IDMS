@@ -137,7 +137,7 @@ export function AppLayout({
       <aside
         id="idms-sidebar"
         aria-label="Primary navigation"
-        className={`min-h-screen print:hidden ${
+        className={`sticky top-0 h-screen overflow-y-auto print:hidden ${
           collapsed ? "w-20" : "w-64"
         } bg-sidebar text-on-sidebar flex flex-col justify-between shrink-0 transition-all duration-surface-enter ease-surface-enter`}
       >
