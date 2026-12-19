@@ -68,7 +68,6 @@ class _TodaysBeatScreenState extends ConsumerState<TodaysBeatScreen> {
     final allRetailers = ref.watch(retailersStreamProvider).valueOrNull ?? [];
     final selectedDaySetting = ref.watch(selectedBeatDayStreamProvider).valueOrNull ?? 'AUTO';
     final effectiveDay = resolveEffectiveBeatDay(selectedDaySetting);
-    final extraLinksByBeat = ref.watch(beatExtraRetailersProvider).valueOrNull ?? {};
     final orders = ref.watch(localOrdersStreamProvider).valueOrNull ?? [];
     final payments = ref.watch(localPaymentsStreamProvider).valueOrNull ?? [];
 
@@ -79,14 +78,8 @@ class _TodaysBeatScreenState extends ConsumerState<TodaysBeatScreen> {
     }).toList();
 
     final matchingBeatIds = matchingBeats.map((b) => b.id).toSet();
-    final extraRetailerIds = <String>{};
-    for (final bid in matchingBeatIds) {
-      extraRetailerIds.addAll(extraLinksByBeat[bid] ?? const <String>{});
-    }
-
-    final retailers = allRetailers
-        .where((r) => matchingBeatIds.contains(r.beatId) || extraRetailerIds.contains(r.id))
-        .toList();
+    final retailers =
+        allRetailers.where((r) => matchingBeatIds.contains(r.beatId)).toList();
 
     final todayStr = DateTime.now().toIso8601String().substring(0, 10);
     final todayOrdersTotal = orders
@@ -471,12 +464,9 @@ class _TodaysBeatScreenState extends ConsumerState<TodaysBeatScreen> {
                 else
                   ...retailers.map((shop) {
                     final hasPending = pendingRetailerIds.contains(shop.id);
-                    final isExtraStop = !matchingBeatIds.contains(shop.beatId);
                     return ShopVisitCard(
                       shop: shop,
                       hasPendingSync: hasPending,
-                      routeTag: isExtraStop ? 'Extra Route Stop' : null,
-                      isAssignedBeat: !isExtraStop,
                       onTakeOrder: () => context.push('/take-order/${shop.id}'),
                       onCollect: () => context.push('/collect/${shop.id}'),
                     );

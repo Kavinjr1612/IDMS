@@ -41,8 +41,6 @@ export default function BeatsPage() {
   const [beats, setBeats] = useState<BeatWithSalesman[]>([]);
   const [staff, setStaff] = useState<ManagedUser[]>([]);
   const [retailers, setRetailers] = useState<RetailerLite[]>([]);
-  const [extraLinks, setExtraLinks] = useState<Array<{ beat_id: string; retailer_id: string }>>([]);
-  const [missingLinkTable, setMissingLinkTable] = useState(false);
   const [callerId, setCallerId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [bannerMsg, setBannerMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -69,8 +67,7 @@ export default function BeatsPage() {
 
   // Manage Shops & Locations in Beat modal
   const [shopsBeat, setShopsBeat] = useState<BeatWithSalesman | null>(null);
-  const [shopModalTab, setShopModalTab] = useState<"assigned" | "existing" | "new">("assigned");
-  const [otherShopSearch, setOtherShopSearch] = useState("");
+  const [shopModalTab, setShopModalTab] = useState<"assigned" | "new">("assigned");
   const [nShopName, setNShopName] = useState("");
   const [nLocation, setNLocation] = useState("");
   const [nOwner, setNOwner] = useState("");
@@ -93,7 +90,7 @@ export default function BeatsPage() {
 
   async function loadAll() {
     setLoading(true);
-    const [bRes, rRes, linkRes, usersRes] = await Promise.all([
+    const [bRes, rRes, usersRes] = await Promise.all([
       supabase
         .from("beats")
         .select("*, salesman:profiles(full_name)")
@@ -104,7 +101,6 @@ export default function BeatsPage() {
         .select("id, beat_id, shop_name, owner_name, phone, address, gstin, credit_limit, credit_days")
         .eq("is_active", true)
         .order("shop_name"),
-      supabase.from("beat_retailers").select("beat_id, retailer_id"),
       fetch("/api/admin/users").then(async (res) => {
         const json = await res.json().catch(() => ({}));
         return { ok: res.ok, json };
@@ -113,13 +109,6 @@ export default function BeatsPage() {
 
     setBeats((bRes.data as unknown as BeatWithSalesman[] | null) ?? []);
     setRetailers((rRes.data as RetailerLite[] | null) ?? []);
-    if (linkRes.error) {
-      setExtraLinks([]);
-      setMissingLinkTable(true);
-    } else {
-      setExtraLinks((linkRes.data as Array<{ beat_id: string; retailer_id: string }> | null) ?? []);
-      setMissingLinkTable(false);
-    }
 
     if (usersRes.ok && Array.isArray(usersRes.json?.users)) {
       setStaff(usersRes.json.users as ManagedUser[]);
@@ -154,19 +143,6 @@ export default function BeatsPage() {
     }
     return map;
   }, [retailers]);
-
-  const extraShopsByBeat = useMemo(() => {
-    const rById = new Map(retailers.map((r) => [r.id, r]));
-    const map = new Map<string, RetailerLite[]>();
-    for (const link of extraLinks) {
-      const shop = rById.get(link.retailer_id);
-      if (!shop || shop.beat_id === link.beat_id) continue;
-      const list = map.get(link.beat_id) ?? [];
-      list.push(shop);
-      map.set(link.beat_id, list);
-    }
-    return map;
-  }, [retailers, extraLinks]);
 
   const beatNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -257,7 +233,6 @@ export default function BeatsPage() {
       const { error: delErr } = await supabase.from("beats").delete().eq("id", deleteBeat.id);
       if (delErr) {
         // If inactive/archived shops or historical FK prevents hard delete, archive the beat
-        await supabase.from("beat_retailers").delete().eq("beat_id", deleteBeat.id);
         const { error: archErr } = await supabase
           .from("beats")
           .update({
@@ -284,7 +259,6 @@ export default function BeatsPage() {
     setModalError(null);
     setShopsBeat(b);
     setShopModalTab("assigned");
-    setOtherShopSearch("");
     setNShopName("");
     setNLocation("");
     setNOwner("");
@@ -308,51 +282,7 @@ export default function BeatsPage() {
       return;
     }
     const targetName = beatNameById.get(targetBeatId) ?? "selected beat";
-    setBannerMsg({ type: "ok", text: `Changed home beat of "${shopName}" to ${targetName}.` });
-    await loadAll();
-  }
-
-  async function handleIncludeShopInBeat(beatId: string, retailerId: string, shopName: string) {
-    setSubmittingModal(true);
-    setModalError(null);
-    const { error } = await supabase
-      .from("beat_retailers")
-      .upsert({ beat_id: beatId, retailer_id: retailerId }, { onConflict: "beat_id,retailer_id" });
-    setSubmittingModal(false);
-    if (error) {
-      setModalError(
-        missingLinkTable
-          ? "Please run supabase/migrations/0004_beat_extra_shops.sql in Supabase SQL Editor first."
-          : error.message
-      );
-      return;
-    }
-    const beatName = beatNameById.get(beatId) ?? "this beat";
-    setBannerMsg({
-      type: "ok",
-      text: `Included "${shopName}" in ${beatName} without removing it from its original Beat.`,
-    });
-    await loadAll();
-  }
-
-  async function handleUnlinkShopFromBeat(beatId: string, retailerId: string, shopName: string) {
-    setSubmittingModal(true);
-    setModalError(null);
-    const { error } = await supabase
-      .from("beat_retailers")
-      .delete()
-      .eq("beat_id", beatId)
-      .eq("retailer_id", retailerId);
-    setSubmittingModal(false);
-    if (error) {
-      setModalError(error.message);
-      return;
-    }
-    const beatName = beatNameById.get(beatId) ?? "this beat";
-    setBannerMsg({
-      type: "ok",
-      text: `Removed extra route stop "${shopName}" from ${beatName} (kept in its home beat).`,
-    });
+    setBannerMsg({ type: "ok", text: `Moved "${shopName}" to ${targetName}.` });
     await loadAll();
   }
 
@@ -480,32 +410,10 @@ export default function BeatsPage() {
     await loadAll();
   }
 
-  const assignedShopsForModal = useMemo(() => {
-    if (!shopsBeat) return [];
-    const home = (shopsByBeat.get(shopsBeat.id) ?? []).map((shop) => ({ shop, isExtra: false }));
-    const extra = (extraShopsByBeat.get(shopsBeat.id) ?? []).map((shop) => ({
-      shop,
-      isExtra: true,
-    }));
-    return [...home, ...extra];
-  }, [shopsBeat, shopsByBeat, extraShopsByBeat]);
-
-  const otherLocationShopsForModal = useMemo(() => {
-    if (!shopsBeat) return [];
-    const alreadyInBeat = new Set(assignedShopsForModal.map((entry) => entry.shop.id));
-    const q = otherShopSearch.trim().toLowerCase();
-    return retailers.filter((r) => {
-      if (alreadyInBeat.has(r.id)) return false;
-      if (!q) return true;
-      const bName = (beatNameById.get(r.beat_id) ?? "").toLowerCase();
-      return (
-        r.shop_name.toLowerCase().includes(q) ||
-        r.address.toLowerCase().includes(q) ||
-        r.owner_name.toLowerCase().includes(q) ||
-        bName.includes(q)
-      );
-    });
-  }, [shopsBeat, assignedShopsForModal, retailers, otherShopSearch, beatNameById]);
+  const assignedShopsForModal = useMemo(
+    () => (shopsBeat ? shopsByBeat.get(shopsBeat.id) ?? [] : []),
+    [shopsBeat, shopsByBeat]
+  );
 
   return (
     <AppLayout>
@@ -641,8 +549,7 @@ export default function BeatsPage() {
                   </tr>
                 ) : (
                   beats.map((b) => {
-                    const homeCount = (shopsByBeat.get(b.id) ?? []).length;
-                    const extraCount = (extraShopsByBeat.get(b.id) ?? []).length;
+                    const count = (shopsByBeat.get(b.id) ?? []).length;
                     return (
                       <tr key={b.id} className="hover:bg-surface-canvas">
                         <td className="px-gutter-lg py-gutter-md font-title text-title-sm text-on-surface">
@@ -659,8 +566,7 @@ export default function BeatsPage() {
                         </td>
                         <td className="px-gutter-md py-gutter-md">
                           <span className="inline-flex px-gutter-sm py-0.5 rounded-full bg-surface-subtle text-on-surface font-label text-label-sm tabular-nums">
-                            {homeCount} {homeCount === 1 ? "shop" : "shops"}
-                            {extraCount > 0 ? ` + ${extraCount} extra` : ""}
+                            {count} {count === 1 ? "shop" : "shops"}
                           </span>
                         </td>
                         <td className="px-gutter-lg py-gutter-md text-right">
@@ -1003,7 +909,7 @@ export default function BeatsPage() {
                   Shops &amp; Locations — {shopsBeat.name}
                 </h2>
                 <p className="font-body text-body-sm text-on-surface-subtle">
-                  Assign shops from other locations or add new shops directly into this beat
+                  View shops in this beat or add new shops at any location
                 </p>
               </div>
               <button
@@ -1019,20 +925,16 @@ export default function BeatsPage() {
               {[
                 {
                   key: "assigned",
-                  label: `Shops on This Route (${assignedShopsForModal.length})`,
+                  label: `Shops in This Beat (${assignedShopsForModal.length})`,
                 },
-                {
-                  key: "existing",
-                  label: `Include from Other Locations (${otherLocationShopsForModal.length})`,
-                },
-                { key: "new", label: "+ New Shop (Any Location)" },
+                { key: "new", label: "+ Add New Shop (Any Location)" },
               ].map((t) => (
                 <button
                   key={t.key}
                   type="button"
                   onClick={() => {
                     setModalError(null);
-                    setShopModalTab(t.key as "assigned" | "existing" | "new");
+                    setShopModalTab(t.key as "assigned" | "new");
                   }}
                   className={`px-gutter-md py-gutter-xs rounded-sm font-label text-label-sm transition-colors ${
                     shopModalTab === t.key
@@ -1044,14 +946,6 @@ export default function BeatsPage() {
                 </button>
               ))}
             </div>
-
-            {missingLinkTable && (
-              <div className="bg-warning-container text-on-warning-container px-gutter-md py-gutter-sm rounded text-body-sm">
-                Cross-beat route linking requires running{" "}
-                <code className="font-mono">supabase/migrations/0004_beat_extra_shops.sql</code>{" "}
-                once in the Supabase SQL Editor.
-              </div>
-            )}
 
             {modalError && (
               <div className="bg-danger-container text-on-danger-container px-gutter-md py-gutter-sm rounded text-body-sm">
@@ -1066,10 +960,10 @@ export default function BeatsPage() {
                     <tr>
                       <th className="px-gutter-md py-gutter-sm font-label text-label-sm">Shop</th>
                       <th className="px-gutter-md py-gutter-sm font-label text-label-sm">
-                        Location &amp; Beat Type
+                        Location / Address
                       </th>
                       <th className="px-gutter-md py-gutter-sm font-label text-label-sm text-right">
-                        Action
+                        Move Beat
                       </th>
                     </tr>
                   </thead>
@@ -1077,12 +971,12 @@ export default function BeatsPage() {
                     {assignedShopsForModal.length === 0 ? (
                       <tr>
                         <td colSpan={3} className="px-gutter-md py-gutter-lg text-center text-body-sm">
-                          No shops on {shopsBeat.name} yet. Include shops from other locations or
-                          create a new shop.
+                          No shops assigned to {shopsBeat.name} yet. Use &ldquo;+ Add New Shop
+                          (Any Location)&rdquo; to add one.
                         </td>
                       </tr>
                     ) : (
-                      assignedShopsForModal.map(({ shop: r, isExtra }) => (
+                      assignedShopsForModal.map((r) => (
                         <tr key={r.id}>
                           <td className="px-gutter-md py-gutter-sm">
                             <div className="font-title text-title-sm text-on-surface">
@@ -1092,129 +986,31 @@ export default function BeatsPage() {
                               {r.owner_name || "—"} {r.phone ? `· ${r.phone}` : ""}
                             </div>
                           </td>
-                          <td className="px-gutter-md py-gutter-sm text-body-sm">
-                            <div className="text-on-surface">{r.address || "No address"}</div>
-                            <div className="mt-1">
-                              {isExtra ? (
-                                <span className="inline-flex px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm">
-                                  Extra Stop · Home: {beatNameById.get(r.beat_id) || "Other Beat"}
-                                </span>
-                              ) : (
-                                <span className="inline-flex px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">
-                                  Home Beat
-                                </span>
-                              )}
-                            </div>
+                          <td className="px-gutter-md py-gutter-sm text-body-sm text-on-surface-muted">
+                            {r.address || "—"}
                           </td>
                           <td className="px-gutter-md py-gutter-sm text-right">
-                            {isExtra ? (
-                              <button
-                                type="button"
-                                disabled={submittingModal}
-                                onClick={() =>
-                                  handleUnlinkShopFromBeat(shopsBeat.id, r.id, r.shop_name)
-                                }
-                                className="px-gutter-sm py-gutter-xs rounded border border-danger/30 text-danger hover:bg-danger-container font-label text-label-sm"
-                              >
-                                Remove Extra Stop
-                              </button>
-                            ) : (
-                              <select
-                                aria-label="Change home beat"
-                                disabled={submittingModal}
-                                value={r.beat_id}
-                                onChange={(e) =>
-                                  handleMoveShopToBeat(r.id, e.target.value, r.shop_name)
-                                }
-                                className="px-gutter-sm py-1 bg-surface-canvas border border-outline-subtle rounded text-body-sm"
-                              >
-                                {beats.map((b) => (
-                                  <option key={b.id} value={b.id}>
-                                    Home: {b.name}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
+                            <select
+                              aria-label="Move shop to another beat"
+                              disabled={submittingModal}
+                              value={r.beat_id}
+                              onChange={(e) =>
+                                handleMoveShopToBeat(r.id, e.target.value, r.shop_name)
+                              }
+                              className="px-gutter-sm py-1 bg-surface-canvas border border-outline-subtle rounded text-body-sm"
+                            >
+                              {beats.map((b) => (
+                                <option key={b.id} value={b.id}>
+                                  {b.name}
+                                </option>
+                              ))}
+                            </select>
                           </td>
                         </tr>
                       ))
                     )}
                   </tbody>
                 </table>
-              )}
-
-              {shopModalTab === "existing" && (
-                <div className="flex flex-col gap-gutter-sm">
-                  <p className="text-body-sm text-on-surface-muted bg-surface-canvas border border-outline-subtle rounded px-gutter-md py-gutter-xs">
-                    Including a shop keeps it in its original home Beat and{" "}
-                    <strong>also</strong> makes its location visible to salesmen on{" "}
-                    <strong>{shopsBeat.name}</strong>.
-                  </p>
-                  <input
-                    type="search"
-                    value={otherShopSearch}
-                    onChange={(e) => setOtherShopSearch(e.target.value)}
-                    placeholder="Search shop name, area, location, or home beat..."
-                    className="w-full px-gutter-md py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
-                  />
-                  <table className="w-full text-left border-collapse border border-outline-subtle rounded">
-                    <thead className="bg-surface-subtle border-b border-outline-subtle">
-                      <tr>
-                        <th className="px-gutter-md py-gutter-sm font-label text-label-sm">Shop</th>
-                        <th className="px-gutter-md py-gutter-sm font-label text-label-sm">
-                          Location / Home Beat
-                        </th>
-                        <th className="px-gutter-md py-gutter-sm text-right font-label text-label-sm">
-                          Include on Route
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-outline-subtle">
-                      {otherLocationShopsForModal.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={3}
-                            className="px-gutter-md py-gutter-lg text-center text-body-sm"
-                          >
-                            All other shops are already included on {shopsBeat.name}, or none match
-                            your search.
-                          </td>
-                        </tr>
-                      ) : (
-                        otherLocationShopsForModal.map((r) => (
-                          <tr key={r.id}>
-                            <td className="px-gutter-md py-gutter-sm">
-                              <div className="font-title text-title-sm text-on-surface">
-                                {r.shop_name}
-                              </div>
-                              <div className="text-body-sm text-on-surface-subtle">
-                                {r.owner_name || "—"}
-                              </div>
-                            </td>
-                            <td className="px-gutter-md py-gutter-sm text-body-sm">
-                              <div className="text-on-surface">{r.address || "No address"}</div>
-                              <div className="text-on-surface-subtle">
-                                Home Beat: {beatNameById.get(r.beat_id) || "Other Beat"}
-                              </div>
-                            </td>
-                            <td className="px-gutter-md py-gutter-sm text-right">
-                              <button
-                                type="button"
-                                disabled={submittingModal || missingLinkTable}
-                                onClick={() =>
-                                  handleIncludeShopInBeat(shopsBeat.id, r.id, r.shop_name)
-                                }
-                                className="px-gutter-sm py-gutter-xs rounded bg-primary text-on-primary font-label text-label-sm disabled:opacity-50"
-                              >
-                                + Include on {shopsBeat.name}
-                              </button>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
               )}
 
               {shopModalTab === "new" && (

@@ -76,18 +76,12 @@ class _AllShopsTabState extends ConsumerState<AllShopsTab> {
   Widget build(BuildContext context) {
     final beats = ref.watch(beatsStreamProvider).valueOrNull ?? [];
     final allRetailers = ref.watch(retailersStreamProvider).valueOrNull ?? [];
-    final extraLinksByBeat = ref.watch(beatExtraRetailersProvider).valueOrNull ?? {};
     final orders = ref.watch(localOrdersStreamProvider).valueOrNull ?? [];
     final payments = ref.watch(localPaymentsStreamProvider).valueOrNull ?? [];
 
     final assignedBeatIds = beats.map((b) => b.id).toSet();
-    final extraAssignedShopIds = <String>{};
-    for (final bid in assignedBeatIds) {
-      extraAssignedShopIds.addAll(extraLinksByBeat[bid] ?? const <String>{});
-    }
 
-    bool isInMyBeats(CachedRetailer r) =>
-        assignedBeatIds.contains(r.beatId) || extraAssignedShopIds.contains(r.id);
+    bool isInMyBeats(CachedRetailer r) => assignedBeatIds.contains(r.beatId);
 
     final pendingRetailerIds = <String>{
       ...orders.where((o) => o.syncStatus == 'PENDING_SYNC').map((o) => o.retailerId),

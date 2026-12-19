@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -87,21 +86,6 @@ final selectedBeatDayStreamProvider = StreamProvider<String>((ref) {
       .watch(databaseProvider)
       .watchMeta('selected_beat_day')
       .map((val) => (val == null || val.isEmpty) ? 'AUTO' : val);
-});
-
-/// Map of beatId -> extra linked retailerIds pulled from beat_retailers
-final beatExtraRetailersProvider = StreamProvider<Map<String, Set<String>>>((ref) {
-  return ref.watch(databaseProvider).watchMeta('beat_extra_retailers_json').map((raw) {
-    if (raw == null || raw.isEmpty) return <String, Set<String>>{};
-    try {
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      return decoded.map(
-        (k, v) => MapEntry(k, (v as List).map((e) => e.toString()).toSet()),
-      );
-    } catch (_) {
-      return <String, Set<String>>{};
-    }
-  });
 });
 
 final pendingSyncCountProvider = Provider<int>((ref) {

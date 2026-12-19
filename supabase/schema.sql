@@ -251,16 +251,6 @@ CREATE TABLE IF NOT EXISTS public.retailers (
 CREATE INDEX IF NOT EXISTS idx_retailers_beat ON public.retailers(beat_id);
 CREATE INDEX IF NOT EXISTS idx_retailers_shop_name ON public.retailers(shop_name);
 
--- Extra cross-location beat assignments (a shop stays in its primary beat AND can appear on additional beats)
-CREATE TABLE IF NOT EXISTS public.beat_retailers (
-  beat_id UUID NOT NULL REFERENCES public.beats(id) ON DELETE CASCADE,
-  retailer_id UUID NOT NULL REFERENCES public.retailers(id) ON DELETE CASCADE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  PRIMARY KEY (beat_id, retailer_id)
-);
-
-CREATE INDEX IF NOT EXISTS idx_beat_retailers_retailer ON public.beat_retailers(retailer_id);
-
 -- Auto-derive 2-digit GST state_code from GSTIN when provided
 CREATE OR REPLACE FUNCTION public.sync_retailer_state_code()
 RETURNS TRIGGER
@@ -1029,14 +1019,7 @@ BEGIN
     SELECT b.id INTO v_matched_beat_id
       FROM public.beats b
      WHERE b.salesman_id = auth.uid()
-       AND (
-         b.id = v_retailer.beat_id
-         OR EXISTS (
-           SELECT 1 FROM public.beat_retailers br
-           WHERE br.beat_id = b.id AND br.retailer_id = p_retailer_id
-         )
-       )
-     ORDER BY (b.id = v_retailer.beat_id) DESC
+       AND b.id = v_retailer.beat_id
      LIMIT 1;
   END IF;
 
@@ -1302,7 +1285,6 @@ ALTER TABLE public.product_batches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.stock_ledger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.beats ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.retailers ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.beat_retailers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sales_orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sales_order_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.invoice_sequences ENABLE ROW LEVEL SECURITY;
@@ -1371,12 +1353,6 @@ CREATE POLICY beats_write ON public.beats FOR ALL TO authenticated
 CREATE POLICY retailers_select ON public.retailers FOR SELECT TO authenticated
   USING (public.current_user_role() IN ('owner', 'salesman'));
 CREATE POLICY retailers_write ON public.retailers FOR ALL TO authenticated
-  USING (public.current_user_role() = 'owner')
-  WITH CHECK (public.current_user_role() = 'owner');
-
-CREATE POLICY beat_retailers_select ON public.beat_retailers FOR SELECT TO authenticated
-  USING (public.current_user_role() IN ('owner', 'salesman'));
-CREATE POLICY beat_retailers_write ON public.beat_retailers FOR ALL TO authenticated
   USING (public.current_user_role() = 'owner')
   WITH CHECK (public.current_user_role() = 'owner');
 

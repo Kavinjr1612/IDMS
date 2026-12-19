@@ -62,21 +62,6 @@ class SyncService {
       final batchesData = List<Map<String, dynamic>>.from(results[3] as List);
       final invoicesData = List<Map<String, dynamic>>.from(results[4] as List);
 
-      // Pull cross-location beat_retailers links if migration 0004/0005 is applied
-      final extraLinksByBeat = <String, List<String>>{};
-      try {
-        final linksRes = await supabase.from('beat_retailers').select('beat_id, retailer_id');
-        for (final row in List<Map<String, dynamic>>.from(linksRes as List)) {
-          final bid = row['beat_id'] as String?;
-          final rid = row['retailer_id'] as String?;
-          if (bid == null || rid == null) continue;
-          extraLinksByBeat.putIfAbsent(bid, () => []).add(rid);
-        }
-      } catch (_) {
-        // Ignore if beat_retailers table is not created yet
-      }
-      await db.setMeta('beat_extra_retailers_json', jsonEncode(extraLinksByBeat));
-
       // Aggregate available base stock per product across all active batches
       final stockByProduct = <String, int>{};
       for (final b in batchesData) {

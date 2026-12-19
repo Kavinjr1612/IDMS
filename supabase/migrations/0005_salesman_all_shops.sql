@@ -10,10 +10,6 @@ DROP POLICY IF EXISTS retailers_select ON public.retailers;
 CREATE POLICY retailers_select ON public.retailers FOR SELECT TO authenticated
   USING (public.current_user_role() IN ('owner', 'salesman'));
 
-DROP POLICY IF EXISTS beat_retailers_select ON public.beat_retailers;
-CREATE POLICY beat_retailers_select ON public.beat_retailers FOR SELECT TO authenticated
-  USING (public.current_user_role() IN ('owner', 'salesman'));
-
 DROP POLICY IF EXISTS invoices_select ON public.invoices;
 CREATE POLICY invoices_select ON public.invoices FOR SELECT TO authenticated
   USING (public.current_user_role() IN ('owner', 'salesman'));
@@ -163,14 +159,7 @@ BEGIN
     SELECT b.id INTO v_matched_beat_id
       FROM public.beats b
      WHERE b.salesman_id = auth.uid()
-       AND (
-         b.id = v_retailer.beat_id
-         OR EXISTS (
-           SELECT 1 FROM public.beat_retailers br
-           WHERE br.beat_id = b.id AND br.retailer_id = p_retailer_id
-         )
-       )
-     ORDER BY (b.id = v_retailer.beat_id) DESC
+       AND b.id = v_retailer.beat_id
      LIMIT 1;
   END IF;
 
