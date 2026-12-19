@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { AppLayout } from "@/components/AppLayout";
 import { createClient } from "@/lib/supabase/client";
 import type { Beat, Profile, UserRole } from "@/types/database";
@@ -65,16 +66,10 @@ export default function BeatsPage() {
   const [deleteBeat, setDeleteBeat] = useState<BeatWithSalesman | null>(null);
   const [reassignBeatId, setReassignBeatId] = useState("");
 
-  // Manage Shops & Locations in Beat modal
+  // Manage Shops in Beat modal
   const [shopsBeat, setShopsBeat] = useState<BeatWithSalesman | null>(null);
-  const [shopModalTab, setShopModalTab] = useState<"assigned" | "new">("assigned");
-  const [nShopName, setNShopName] = useState("");
-  const [nLocation, setNLocation] = useState("");
-  const [nOwner, setNOwner] = useState("");
-  const [nPhone, setNPhone] = useState("");
-  const [nGstin, setNGstin] = useState("");
-  const [nCreditLimit, setNCreditLimit] = useState(25000);
-  const [nCreditDays, setNCreditDays] = useState(14);
+  const [shopModalTab, setShopModalTab] = useState<"assigned" | "assign">("assigned");
+  const [retailerSearch, setRetailerSearch] = useState("");
 
   // User Create / Edit modal
   const [userModalMode, setUserModalMode] = useState<"create" | "edit" | null>(null);
@@ -259,13 +254,7 @@ export default function BeatsPage() {
     setModalError(null);
     setShopsBeat(b);
     setShopModalTab("assigned");
-    setNShopName("");
-    setNLocation("");
-    setNOwner("");
-    setNPhone("");
-    setNGstin("");
-    setNCreditLimit(25000);
-    setNCreditDays(14);
+    setRetailerSearch("");
   }
 
   async function handleMoveShopToBeat(retailerId: string, targetBeatId: string, shopName: string) {
@@ -282,40 +271,7 @@ export default function BeatsPage() {
       return;
     }
     const targetName = beatNameById.get(targetBeatId) ?? "selected beat";
-    setBannerMsg({ type: "ok", text: `Moved "${shopName}" to ${targetName}.` });
-    await loadAll();
-  }
-
-  async function handleCreateShopInBeat(e: React.FormEvent) {
-    e.preventDefault();
-    if (!shopsBeat || !nShopName.trim()) return;
-    setSubmittingModal(true);
-    setModalError(null);
-    const { error } = await supabase.from("retailers").insert({
-      beat_id: shopsBeat.id,
-      shop_name: nShopName.trim(),
-      address: nLocation.trim(),
-      owner_name: nOwner.trim(),
-      phone: nPhone.trim(),
-      gstin: nGstin.trim().toUpperCase(),
-      credit_limit: nCreditLimit,
-      credit_days: nCreditDays,
-    });
-    setSubmittingModal(false);
-    if (error) {
-      setModalError(error.message);
-      return;
-    }
-    setNShopName("");
-    setNLocation("");
-    setNOwner("");
-    setNPhone("");
-    setNGstin("");
-    setShopModalTab("assigned");
-    setBannerMsg({
-      type: "ok",
-      text: `Added shop to "${shopsBeat.name}". Field salesmen synced to this beat can now see it.`,
-    });
+    setBannerMsg({ type: "ok", text: `Assigned "${shopName}" to ${targetName}.` });
     await loadAll();
   }
 
@@ -414,6 +370,23 @@ export default function BeatsPage() {
     () => (shopsBeat ? shopsByBeat.get(shopsBeat.id) ?? [] : []),
     [shopsBeat, shopsByBeat]
   );
+
+  const unassignedToBeatRetailers = useMemo(() => {
+    if (!shopsBeat) return [];
+    const q = retailerSearch.trim().toLowerCase();
+    return retailers.filter((r) => {
+      if (r.beat_id === shopsBeat.id) return false;
+      if (!q) return true;
+      const currentBeat = (beatNameById.get(r.beat_id) ?? "").toLowerCase();
+      return (
+        r.shop_name.toLowerCase().includes(q) ||
+        r.address.toLowerCase().includes(q) ||
+        r.owner_name.toLowerCase().includes(q) ||
+        r.phone.toLowerCase().includes(q) ||
+        currentBeat.includes(q)
+      );
+    });
+  }, [shopsBeat, retailers, retailerSearch, beatNameById]);
 
   return (
     <AppLayout>
@@ -576,7 +549,7 @@ export default function BeatsPage() {
                               onClick={() => openManageShopsModal(b)}
                               className="px-gutter-sm py-gutter-xs rounded bg-primary-container text-on-primary-container hover:bg-primary hover:text-on-primary font-label text-label-sm transition-colors"
                             >
-                              Shops / Locations
+                              Manage Shops
                             </button>
                             <button
                               type="button"
@@ -899,17 +872,17 @@ export default function BeatsPage() {
         </div>
       )}
 
-      {/* Modal: Manage Shops & Different Locations in Beat */}
+      {/* Modal: Assign Existing Retailer Shops to Beat */}
       {shopsBeat && (
         <div className="fixed inset-0 z-50 bg-sidebar/50 flex items-center justify-center p-gutter-lg">
           <div className="bg-surface border border-outline-subtle rounded-md shadow-xl w-full max-w-3xl p-gutter-xl flex flex-col gap-gutter-md max-h-[90vh]">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="font-headline text-headline-md text-on-surface">
-                  Shops &amp; Locations — {shopsBeat.name}
+                  Beat Shops — {shopsBeat.name}
                 </h2>
                 <p className="font-body text-body-sm text-on-surface-subtle">
-                  View shops in this beat or add new shops at any location
+                  Select from registered retailer shops to set up this beat route
                 </p>
               </div>
               <button
@@ -921,30 +894,41 @@ export default function BeatsPage() {
               </button>
             </div>
 
-            <div className="inline-flex items-center bg-surface-subtle p-gutter-xs rounded border border-outline-subtle self-start">
-              {[
-                {
-                  key: "assigned",
-                  label: `Shops in This Beat (${assignedShopsForModal.length})`,
-                },
-                { key: "new", label: "+ Add New Shop (Any Location)" },
-              ].map((t) => (
-                <button
-                  key={t.key}
-                  type="button"
-                  onClick={() => {
-                    setModalError(null);
-                    setShopModalTab(t.key as "assigned" | "new");
-                  }}
-                  className={`px-gutter-md py-gutter-xs rounded-sm font-label text-label-sm transition-colors ${
-                    shopModalTab === t.key
-                      ? "bg-primary text-on-primary"
-                      : "text-on-surface-muted hover:text-on-surface"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div className="inline-flex items-center bg-surface-subtle p-gutter-xs rounded border border-outline-subtle">
+                {[
+                  {
+                    key: "assigned",
+                    label: `Shops in This Beat (${assignedShopsForModal.length})`,
+                  },
+                  {
+                    key: "assign",
+                    label: `Assign Retailer Shops (${unassignedToBeatRetailers.length})`,
+                  },
+                ].map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => {
+                      setModalError(null);
+                      setShopModalTab(t.key as "assigned" | "assign");
+                    }}
+                    className={`px-gutter-md py-gutter-xs rounded-sm font-label text-label-sm transition-colors ${
+                      shopModalTab === t.key
+                        ? "bg-primary text-on-primary"
+                        : "text-on-surface-muted hover:text-on-surface"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              <Link
+                href="/retailers"
+                className="text-body-sm text-primary hover:underline font-label"
+              >
+                Onboard new shop in Retailers &amp; Credit &rarr;
+              </Link>
             </div>
 
             {modalError && (
@@ -958,12 +942,14 @@ export default function BeatsPage() {
                 <table className="w-full text-left border-collapse border border-outline-subtle rounded">
                   <thead className="bg-surface-subtle border-b border-outline-subtle">
                     <tr>
-                      <th className="px-gutter-md py-gutter-sm font-label text-label-sm">Shop</th>
+                      <th className="px-gutter-md py-gutter-sm font-label text-label-sm">
+                        Retailer Shop
+                      </th>
                       <th className="px-gutter-md py-gutter-sm font-label text-label-sm">
                         Location / Address
                       </th>
                       <th className="px-gutter-md py-gutter-sm font-label text-label-sm text-right">
-                        Move Beat
+                        Reassign Beat
                       </th>
                     </tr>
                   </thead>
@@ -971,8 +957,8 @@ export default function BeatsPage() {
                     {assignedShopsForModal.length === 0 ? (
                       <tr>
                         <td colSpan={3} className="px-gutter-md py-gutter-lg text-center text-body-sm">
-                          No shops assigned to {shopsBeat.name} yet. Use &ldquo;+ Add New Shop
-                          (Any Location)&rdquo; to add one.
+                          No retailer shops assigned to {shopsBeat.name} yet. Switch to
+                          &ldquo;Assign Retailer Shops&rdquo; to pick existing shops.
                         </td>
                       </tr>
                     ) : (
@@ -991,7 +977,7 @@ export default function BeatsPage() {
                           </td>
                           <td className="px-gutter-md py-gutter-sm text-right">
                             <select
-                              aria-label="Move shop to another beat"
+                              aria-label="Reassign shop to another beat"
                               disabled={submittingModal}
                               value={r.beat_id}
                               onChange={(e) =>
@@ -1013,107 +999,75 @@ export default function BeatsPage() {
                 </table>
               )}
 
-              {shopModalTab === "new" && (
-                <form onSubmit={handleCreateShopInBeat} className="flex flex-col gap-gutter-md">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
-                    <div className="flex flex-col gap-1">
-                      <label className="font-label text-label-sm text-on-surface-muted">
-                        Shop Name *
-                      </label>
-                      <input
-                        required
-                        type="text"
-                        value={nShopName}
-                        onChange={(e) => setNShopName(e.target.value)}
-                        placeholder="e.g. Sri Murugan Stores"
-                        className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label className="font-label text-label-sm text-on-surface-muted">
-                        Location / Area / Address *
-                      </label>
-                      <input
-                        required
-                        type="text"
-                        value={nLocation}
-                        onChange={(e) => setNLocation(e.target.value)}
-                        placeholder="e.g. Perundurai Main Road, Sector 2"
-                        className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
-                    <div className="flex flex-col gap-1">
-                      <label className="font-label text-label-sm text-on-surface-muted">
-                        Owner Name
-                      </label>
-                      <input
-                        type="text"
-                        value={nOwner}
-                        onChange={(e) => setNOwner(e.target.value)}
-                        className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label className="font-label text-label-sm text-on-surface-muted">Phone</label>
-                      <input
-                        type="text"
-                        value={nPhone}
-                        onChange={(e) => setNPhone(e.target.value)}
-                        className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label className="font-label text-label-sm text-on-surface-muted">
-                        GSTIN (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={15}
-                        value={nGstin}
-                        onChange={(e) => setNGstin(e.target.value.toUpperCase())}
-                        placeholder="B2C if blank"
-                        className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded font-mono text-mono-sm"
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-gutter-md">
-                    <div className="flex flex-col gap-1">
-                      <label className="font-label text-label-sm text-on-surface-muted">
-                        Credit Limit (₹)
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={nCreditLimit}
-                        onChange={(e) => setNCreditLimit(Number(e.target.value))}
-                        className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label className="font-label text-label-sm text-on-surface-muted">
-                        Credit Days
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={nCreditDays}
-                        onChange={(e) => setNCreditDays(Number(e.target.value))}
-                        className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
-                      />
-                    </div>
-                  </div>
-                  <div className="flex justify-end gap-gutter-sm pt-gutter-sm">
-                    <button
-                      type="submit"
-                      disabled={submittingModal}
-                      className="px-gutter-lg py-gutter-sm rounded bg-primary text-on-primary font-label text-label-md"
-                    >
-                      {submittingModal ? "Saving..." : `Add Shop to ${shopsBeat.name}`}
-                    </button>
-                  </div>
-                </form>
+              {shopModalTab === "assign" && (
+                <div className="flex flex-col gap-gutter-sm">
+                  <input
+                    type="search"
+                    value={retailerSearch}
+                    onChange={(e) => setRetailerSearch(e.target.value)}
+                    placeholder="Search registered retailer by shop name, owner, location, or current beat..."
+                    className="w-full px-gutter-md py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
+                  />
+                  <table className="w-full text-left border-collapse border border-outline-subtle rounded">
+                    <thead className="bg-surface-subtle border-b border-outline-subtle">
+                      <tr>
+                        <th className="px-gutter-md py-gutter-sm font-label text-label-sm">
+                          Retailer Shop
+                        </th>
+                        <th className="px-gutter-md py-gutter-sm font-label text-label-sm">
+                          Location / Current Beat
+                        </th>
+                        <th className="px-gutter-md py-gutter-sm text-right font-label text-label-sm">
+                          Assign
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-outline-subtle">
+                      {unassignedToBeatRetailers.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={3}
+                            className="px-gutter-md py-gutter-lg text-center text-body-sm"
+                          >
+                            All registered retailer shops are already in {shopsBeat.name}, or none
+                            match your search.
+                          </td>
+                        </tr>
+                      ) : (
+                        unassignedToBeatRetailers.map((r) => (
+                          <tr key={r.id}>
+                            <td className="px-gutter-md py-gutter-sm">
+                              <div className="font-title text-title-sm text-on-surface">
+                                {r.shop_name}
+                              </div>
+                              <div className="text-body-sm text-on-surface-subtle">
+                                {r.owner_name || "—"} {r.phone ? `· ${r.phone}` : ""}
+                              </div>
+                            </td>
+                            <td className="px-gutter-md py-gutter-sm text-body-sm">
+                              <div className="text-on-surface">{r.address || "No address"}</div>
+                              <div className="text-on-surface-subtle">
+                                Current Beat: {beatNameById.get(r.beat_id) || "Unassigned"}
+                              </div>
+                            </td>
+                            <td className="px-gutter-md py-gutter-sm text-right">
+                              <button
+                                type="button"
+                                disabled={submittingModal}
+                                onClick={() =>
+                                  handleMoveShopToBeat(r.id, shopsBeat.id, r.shop_name)
+                                }
+                                className="px-gutter-sm py-gutter-xs rounded bg-primary text-on-primary font-label text-label-sm"
+                              >
+                                Assign to {shopsBeat.name}
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           </div>
