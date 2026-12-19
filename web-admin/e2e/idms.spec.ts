@@ -97,7 +97,7 @@ test.describe.serial("IDMS Web Admin End-to-End Flows", () => {
     await page.fill("#password", ownerPassword);
     await page.click('button[type="submit"]');
     await page.waitForURL("**/");
-    await expect(page.getByText("Distributor Overview")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Distributor Overview" })).toBeVisible();
 
     // 2. Navigate every sidebar screen without console/page errors
     const routes: Array<{ path: string; heading: string }> = [
@@ -243,5 +243,48 @@ test.describe.serial("IDMS Web Admin End-to-End Flows", () => {
 
     expect(consoleErrors, `Unexpected browser console errors:\n${consoleErrors.join("\n")}`).toEqual([]);
     expect(pageErrors, `Unexpected uncaught page errors:\n${pageErrors.join("\n")}`).toEqual([]);
+  });
+
+  test("blocks salesman login on Web Admin and displays owner-only restriction message", async ({
+    browser,
+  }) => {
+    const salesmanEmail = `e2e.salesman.${stamp}@idms-test.local`;
+    const salesmanPassword = "E2ESalesman#2026";
+    const { data: sData, error: sErr } = await admin.auth.admin.createUser({
+      email: salesmanEmail,
+      password: salesmanPassword,
+      email_confirm: true,
+      user_metadata: {
+        full_name: "E2E Blocked Salesman",
+        role: "salesman",
+        territory_code: "FIELD",
+      },
+    });
+    if (sErr || !sData.user) {
+      throw new Error(`Failed to create temp salesman: ${sErr?.message}`);
+    }
+
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    try {
+      await page.goto("/login");
+      await page.fill("#email", salesmanEmail);
+      await page.fill("#password", salesmanPassword);
+      await page.click('button[type="submit"]');
+
+      await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toContainText(
+        "Access restricted to Owners only"
+      );
+      await expect(page).toHaveURL(/\/login/);
+
+      // Direct visit with owner_only query also renders restriction banner
+      await page.goto("/login?error=owner_only");
+      await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toContainText(
+        "Access restricted to Owners only"
+      );
+    } finally {
+      await context.close();
+      await admin.auth.admin.deleteUser(sData.user.id);
+    }
   });
 });

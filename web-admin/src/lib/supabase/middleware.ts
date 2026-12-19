@@ -30,18 +30,55 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isLoginRoute = request.nextUrl.pathname.startsWith("/login");
+  const pathname = request.nextUrl.pathname;
+  const isLoginRoute = pathname.startsWith("/login");
+  const isApiRoute = pathname.startsWith("/api/");
 
   if (!user && !isLoginRoute) {
+    if (isApiRoute) {
+      return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+    }
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
   }
 
-  if (user && isLoginRoute) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/";
-    return NextResponse.redirect(url);
+  if (user) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role, is_active")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    const isAuthorizedOwner = Boolean(profile && profile.role === "owner" && profile.is_active);
+
+    if (!isAuthorizedOwner) {
+      await supabase.auth.signOut();
+      if (isApiRoute) {
+        const res = NextResponse.json(
+          { error: "Access restricted to Owners only." },
+          { status: 403 }
+        );
+        supabaseResponse.cookies.getAll().forEach((c) => res.cookies.set(c));
+        return res;
+      }
+      if (!isLoginRoute) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/login";
+        url.searchParams.set("error", "owner_only");
+        const redirectRes = NextResponse.redirect(url);
+        supabaseResponse.cookies.getAll().forEach((c) => redirectRes.cookies.set(c));
+        return redirectRes;
+      }
+      return supabaseResponse;
+    }
+
+    if (isLoginRoute) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/";
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
   }
 
   return supabaseResponse;

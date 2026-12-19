@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { friendlyErrorMessage } from "@/lib/errors";
+
+const OWNER_ONLY_MSG =
+  "Access restricted to Owners only. Field salesmen must use the IDMS Mobile App.";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -14,12 +17,19 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("error") === "owner_only") {
+      setError(OWNER_ONLY_MSG);
+    }
+  }, []);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
     try {
-      const { error: signInErr } = await supabase.auth.signInWithPassword({
+      const { data: authData, error: signInErr } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
       });
@@ -27,6 +37,21 @@ export default function LoginPage() {
         setError(friendlyErrorMessage(signInErr));
         return;
       }
+
+      if (authData.user) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("role, is_active")
+          .eq("id", authData.user.id)
+          .maybeSingle();
+
+        if (!profile || profile.role !== "owner" || !profile.is_active) {
+          await supabase.auth.signOut();
+          setError(OWNER_ONLY_MSG);
+          return;
+        }
+      }
+
       router.push("/");
       router.refresh();
     } finally {
