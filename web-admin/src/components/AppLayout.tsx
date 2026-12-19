@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { generateFullBackupZip } from "@/lib/backup-zip";
+import { friendlyErrorMessage } from "@/lib/errors";
 import { formatRelativeSync, getInitials } from "@/lib/format";
 import type { CompanySettings, Profile } from "@/types/database";
 
@@ -53,6 +55,7 @@ export function AppLayout({
   const [pendingOrdersCount, setPendingOrdersCount] = useState<number>(0);
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const [downloadingBackup, setDownloadingBackup] = useState(false);
+  const [backupError, setBackupError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -94,24 +97,19 @@ export function AppLayout({
   async function handleDownloadBackup() {
     if (downloadingBackup) return;
     setDownloadingBackup(true);
+    setBackupError(null);
     try {
-      const { data, error } = await supabase.rpc("export_full_backup");
-      if (error) {
-        alert(error.message || "Backup export is restricted to the Owner role.");
-        return;
-      }
-      const blob = new Blob([JSON.stringify(data, null, 2)], {
-        type: "application/json",
-      });
+      const { blob, filename } = await generateFullBackupZip(supabase);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      const stamp = new Date().toISOString().slice(0, 10);
       a.href = url;
-      a.download = `idms-backup-${stamp}.json`;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
+    } catch (err) {
+      setBackupError(friendlyErrorMessage(err));
     } finally {
       setDownloadingBackup(false);
     }
@@ -288,7 +286,7 @@ export function AppLayout({
                   cloud_download
                 </span>
                 <span className="font-label text-label-md hidden sm:inline">
-                  {downloadingBackup ? "Exporting..." : "Download Backup"}
+                  {downloadingBackup ? "Preparing Backup..." : "Download Backup"}
                 </span>
               </button>
             )}
@@ -325,6 +323,24 @@ export function AppLayout({
 
         {/* Page Content */}
         <div className="flex-1 min-w-0 flex flex-col">
+          {backupError && (
+            <div
+              role="alert"
+              className="mx-gutter-xl mt-gutter-md bg-danger-container text-on-danger-container px-gutter-lg py-gutter-sm rounded-md flex items-center justify-between gap-gutter-md print:hidden"
+            >
+              <span className="font-body text-body-sm">
+                Backup export failed: {backupError}
+              </span>
+              <button
+                type="button"
+                onClick={() => setBackupError(null)}
+                aria-label="Dismiss backup error"
+                className="text-current opacity-80 hover:opacity-100"
+              >
+                <span className="material-symbols-outlined text-[18px]">close</span>
+              </button>
+            </div>
+          )}
           {profile && profile.role !== "owner" ? (
             <main className="flex-1 flex items-center justify-center p-gutter-xl">
               <div className="max-w-md bg-surface border border-outline-subtle rounded-md p-gutter-xl shadow-sm text-center flex flex-col gap-gutter-md">
