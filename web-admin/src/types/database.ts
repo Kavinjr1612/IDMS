@@ -175,3 +175,20 @@ export interface SyncedOrderRow {
     discount_percent: number;
   }>;
 }
+
+export interface PaymentHistoryRow {
+  id: string;
+  receipt_no: string;
+  client_tx_id: string | null;
+  retailer_id: string;
+  collected_by: string | null;
+  payment_date: string;
+  payment_mode: "Cash" | "UPI" | "Cheque" | "Bank Transfer";
+  amount: number;
+  reference_no: string;
+  notes: string;
+  status: "RECORDED" | "VERIFIED" | "BOUNCED";
+  created_at: string;
+  retailer?: { shop_name: string; beat?: { name: string } | null } | null;
+  collector?: { full_name: string; role: UserRole } | null;
+}

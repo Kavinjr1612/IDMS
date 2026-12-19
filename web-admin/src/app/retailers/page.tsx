@@ -5,7 +5,7 @@ import { AppLayout } from "@/components/AppLayout";
 import { createClient } from "@/lib/supabase/client";
 import { fetchRetailersData } from "@/services/idms";
 import { formatDateIN, formatINRWhole } from "@/lib/format";
-import type { Beat, RetailerBalanceView } from "@/types/database";
+import type { Beat, PaymentHistoryRow, RetailerBalanceView } from "@/types/database";
 
 export default function RetailersPage() {
   const supabase = useMemo(() => createClient(), []);
@@ -15,6 +15,8 @@ export default function RetailersPage() {
   const [collectedToday, setCollectedToday] = useState(0);
   const [upiToday, setUpiToday] = useState(0);
   const [cashToday, setCashToday] = useState(0);
+  const [recentPayments, setRecentPayments] = useState<PaymentHistoryRow[]>([]);
+  const [collectionFilter, setCollectionFilter] = useState<"all" | "field" | "office">("all");
 
   const [globalSearch, setGlobalSearch] = useState("");
   const [shopSearch, setShopSearch] = useState("");
@@ -28,6 +30,7 @@ export default function RetailersPage() {
   const [ledgerInvoices, setLedgerInvoices] = useState<
     Array<{ id: string; invoice_no: string; invoice_date: string; grand_total: number; paid_amount: number }>
   >([]);
+  const [ledgerPayments, setLedgerPayments] = useState<PaymentHistoryRow[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [formMsg, setFormMsg] = useState<string | null>(null);
 
@@ -54,6 +57,7 @@ export default function RetailersPage() {
     setCollectedToday(data.collectedToday);
     setUpiToday(data.upiToday);
     setCashToday(data.cashToday);
+    setRecentPayments(data.recentPayments);
     if (data.beats.length > 0 && !sBeatId) setSBeatId(data.beats[0].id);
     setLoading(false);
   }
@@ -118,15 +122,30 @@ export default function RetailersPage() {
 
   async function openShopLedger(r: RetailerBalanceView) {
     setLedgerRetailer(r);
-    const { data } = await supabase
-      .from("invoices")
-      .select("id, invoice_no, invoice_date, grand_total, paid_amount")
-      .eq("retailer_id", r.id)
-      .eq("status", "FINAL")
-      .order("invoice_date", { ascending: false })
-      .limit(25);
+    const [invRes, payRes] = await Promise.all([
+      supabase
+        .from("invoices")
+        .select("id, invoice_no, invoice_date, grand_total, paid_amount")
+        .eq("retailer_id", r.id)
+        .eq("status", "FINAL")
+        .order("invoice_date", { ascending: false })
+        .limit(25),
+      supabase
+        .from("payments")
+        .select(
+          `
+          id, receipt_no, client_tx_id, retailer_id, collected_by, payment_date,
+          payment_mode, amount, reference_no, notes, status, created_at,
+          collector:profiles(full_name, role)
+        `
+        )
+        .eq("retailer_id", r.id)
+        .order("payment_date", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(25),
+    ]);
     setLedgerInvoices(
-      (data as Array<{
+      (invRes.data as Array<{
         id: string;
         invoice_no: string;
         invoice_date: string;
@@ -134,6 +153,7 @@ export default function RetailersPage() {
         paid_amount: number;
       }> | null) ?? []
     );
+    setLedgerPayments((payRes.data as unknown as PaymentHistoryRow[] | null) ?? []);
   }
 
   const totalOutstanding = useMemo(
@@ -484,6 +504,151 @@ export default function RetailersPage() {
             </table>
           </div>
         </section>
+
+        {/* 4. Field & Office Collections History */}
+        <section
+          aria-label="Collections History"
+          className="bg-surface border border-outline-subtle rounded-md shadow-sm overflow-hidden"
+        >
+          <div className="px-gutter-lg py-gutter-md border-b border-outline-subtle flex flex-wrap items-center justify-between gap-gutter-md">
+            <div>
+              <h2 className="font-title text-title-md text-on-surface">
+                Collections &amp; Payment Receipts
+              </h2>
+              <p className="font-body text-body-sm text-on-surface-subtle">
+                Every payment collected by field salesmen on Android or logged at the office desk
+              </p>
+            </div>
+            <div className="inline-flex items-center bg-surface-subtle p-gutter-xs rounded border border-outline-subtle">
+              {[
+                { key: "all", label: "All Receipts" },
+                { key: "field", label: "Field App Sync" },
+                { key: "office", label: "Office Desk" },
+              ].map((opt) => {
+                const active = collectionFilter === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setCollectionFilter(opt.key as "all" | "field" | "office")}
+                    className={`px-gutter-md py-gutter-xs rounded-sm font-label text-label-sm transition-colors ${
+                      active
+                        ? "bg-primary text-on-primary"
+                        : "text-on-surface-muted hover:text-on-surface"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead className="bg-surface-subtle border-b border-outline-subtle">
+                <tr>
+                  <th scope="col" className="px-gutter-md py-gutter-sm font-label text-label-sm text-on-surface-muted">
+                    Receipt #
+                  </th>
+                  <th scope="col" className="px-gutter-sm py-gutter-sm font-label text-label-sm text-on-surface-muted">
+                    Date
+                  </th>
+                  <th scope="col" className="px-gutter-sm py-gutter-sm font-label text-label-sm text-on-surface-muted">
+                    Shop &amp; Beat
+                  </th>
+                  <th scope="col" className="px-gutter-sm py-gutter-sm font-label text-label-sm text-on-surface-muted">
+                    Collected By
+                  </th>
+                  <th scope="col" className="px-gutter-sm py-gutter-sm font-label text-label-sm text-on-surface-muted">
+                    Source
+                  </th>
+                  <th scope="col" className="px-gutter-sm py-gutter-sm font-label text-label-sm text-on-surface-muted">
+                    Mode &amp; Ref
+                  </th>
+                  <th scope="col" className="px-gutter-md py-gutter-sm text-right font-label text-label-sm text-on-surface-muted">
+                    Amount (₹)
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-subtle">
+                {recentPayments
+                  .filter((p) => {
+                    if (collectionFilter === "field" && !p.client_tx_id) return false;
+                    if (collectionFilter === "office" && p.client_tx_id) return false;
+                    const q = (shopSearch || globalSearch).trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      p.receipt_no.toLowerCase().includes(q) ||
+                      (p.retailer?.shop_name ?? "").toLowerCase().includes(q) ||
+                      (p.collector?.full_name ?? "").toLowerCase().includes(q) ||
+                      (p.reference_no ?? "").toLowerCase().includes(q)
+                    );
+                  })
+                  .map((p) => {
+                    const isField = Boolean(p.client_tx_id);
+                    return (
+                      <tr key={p.id} className="hover:bg-surface-canvas">
+                        <td className="px-gutter-md py-gutter-md font-mono text-mono-sm text-primary">
+                          {p.receipt_no}
+                        </td>
+                        <td className="px-gutter-sm py-gutter-md text-body-sm text-on-surface-muted whitespace-nowrap">
+                          {formatDateIN(p.payment_date)}
+                        </td>
+                        <td className="px-gutter-sm py-gutter-md">
+                          <div className="flex flex-col">
+                            <span className="font-title text-title-sm text-on-surface">
+                              {p.retailer?.shop_name || "Retailer"}
+                            </span>
+                            <span className="text-body-sm text-on-surface-subtle">
+                              {p.retailer?.beat?.name || "—"}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-gutter-sm py-gutter-md text-body-sm text-on-surface">
+                          {p.collector?.full_name || "Staff"}
+                        </td>
+                        <td className="px-gutter-sm py-gutter-md">
+                          <span
+                            className={`inline-flex px-gutter-sm py-0.5 rounded-full font-label text-label-sm ${
+                              isField
+                                ? "bg-primary-container text-on-primary-container"
+                                : "bg-surface-subtle text-on-surface-muted"
+                            }`}
+                          >
+                            {isField ? "Field App" : "Office Desk"}
+                          </span>
+                        </td>
+                        <td className="px-gutter-sm py-gutter-md text-body-sm text-on-surface-muted">
+                          <span className="font-label text-label-sm text-on-surface">
+                            {p.payment_mode}
+                          </span>
+                          {p.reference_no ? (
+                            <span className="block font-mono text-mono-sm text-on-surface-subtle">
+                              {p.reference_no}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="px-gutter-md py-gutter-md text-right font-title text-title-sm text-success tabular-nums">
+                          +{formatINRWhole(p.amount)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                {recentPayments.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="px-gutter-md py-gutter-xl text-center text-body-sm text-on-surface-subtle"
+                    >
+                      {loading ? "Loading collections..." : "No payment receipts recorded yet."}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
       </main>
 
       {/* Modal: Add Shop */}
@@ -707,14 +872,14 @@ export default function RetailersPage() {
         </div>
       )}
 
-      {/* Modal: Shop Unpaid Bills Ledger */}
+      {/* Modal: Shop Unpaid Bills & Collections Ledger */}
       {ledgerRetailer && (
         <div className="fixed inset-0 z-50 bg-sidebar/50 flex items-center justify-center p-gutter-lg">
-          <div className="bg-surface border border-outline-subtle rounded-md shadow-xl w-full max-w-lg p-gutter-xl flex flex-col gap-gutter-md">
+          <div className="bg-surface border border-outline-subtle rounded-md shadow-xl w-full max-w-2xl p-gutter-xl flex flex-col gap-gutter-md">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="font-headline text-headline-md text-on-surface">
-                  {ledgerRetailer.shop_name} — Invoice Ledger
+                  {ledgerRetailer.shop_name} — Account Ledger
                 </h2>
                 <p className="font-body text-body-sm text-on-surface-subtle">
                   Outstanding: {formatINRWhole(ledgerRetailer.current_balance)}
@@ -728,47 +893,106 @@ export default function RetailersPage() {
                 <span className="material-symbols-outlined">close</span>
               </button>
             </div>
-            <div className="max-h-80 overflow-y-auto border border-outline-subtle rounded">
-              <table className="w-full text-left border-collapse">
-                <thead className="bg-surface-subtle border-b border-outline-subtle">
-                  <tr>
-                    <th className="px-gutter-md py-gutter-sm font-label text-label-sm">Invoice #</th>
-                    <th className="px-gutter-md py-gutter-sm font-label text-label-sm">Date</th>
-                    <th className="px-gutter-md py-gutter-sm font-label text-label-sm text-right">
-                      Total
-                    </th>
-                    <th className="px-gutter-md py-gutter-sm font-label text-label-sm text-right">
-                      Balance
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-outline-subtle">
-                  {ledgerInvoices.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="px-gutter-md py-gutter-lg text-center text-body-sm">
-                        No finalized invoices yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    ledgerInvoices.map((inv) => (
-                      <tr key={inv.id}>
-                        <td className="px-gutter-md py-gutter-sm font-mono text-mono-sm">
-                          {inv.invoice_no}
-                        </td>
-                        <td className="px-gutter-md py-gutter-sm text-body-sm">
-                          {formatDateIN(inv.invoice_date)}
-                        </td>
-                        <td className="px-gutter-md py-gutter-sm text-right text-body-sm tabular-nums">
-                          {formatINRWhole(inv.grand_total)}
-                        </td>
-                        <td className="px-gutter-md py-gutter-sm text-right font-label text-label-sm tabular-nums">
-                          {formatINRWhole(Math.max(0, inv.grand_total - inv.paid_amount))}
-                        </td>
+            <div className="max-h-96 overflow-y-auto flex flex-col gap-gutter-md">
+              <div>
+                <h3 className="font-label text-label-sm text-on-surface-muted mb-1">
+                  Invoices ({ledgerInvoices.length})
+                </h3>
+                <div className="border border-outline-subtle rounded">
+                  <table className="w-full text-left border-collapse">
+                    <thead className="bg-surface-subtle border-b border-outline-subtle">
+                      <tr>
+                        <th className="px-gutter-md py-gutter-sm font-label text-label-sm">Invoice #</th>
+                        <th className="px-gutter-md py-gutter-sm font-label text-label-sm">Date</th>
+                        <th className="px-gutter-md py-gutter-sm font-label text-label-sm text-right">
+                          Total
+                        </th>
+                        <th className="px-gutter-md py-gutter-sm font-label text-label-sm text-right">
+                          Balance
+                        </th>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    </thead>
+                    <tbody className="divide-y divide-outline-subtle">
+                      {ledgerInvoices.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="px-gutter-md py-gutter-md text-center text-body-sm">
+                            No finalized invoices yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        ledgerInvoices.map((inv) => (
+                          <tr key={inv.id}>
+                            <td className="px-gutter-md py-gutter-sm font-mono text-mono-sm">
+                              {inv.invoice_no}
+                            </td>
+                            <td className="px-gutter-md py-gutter-sm text-body-sm">
+                              {formatDateIN(inv.invoice_date)}
+                            </td>
+                            <td className="px-gutter-md py-gutter-sm text-right text-body-sm tabular-nums">
+                              {formatINRWhole(inv.grand_total)}
+                            </td>
+                            <td className="px-gutter-md py-gutter-sm text-right font-label text-label-sm tabular-nums">
+                              {formatINRWhole(Math.max(0, inv.grand_total - inv.paid_amount))}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div>
+                <h3 className="font-label text-label-sm text-on-surface-muted mb-1">
+                  Payment Receipts ({ledgerPayments.length})
+                </h3>
+                <div className="border border-outline-subtle rounded">
+                  <table className="w-full text-left border-collapse">
+                    <thead className="bg-surface-subtle border-b border-outline-subtle">
+                      <tr>
+                        <th className="px-gutter-md py-gutter-sm font-label text-label-sm">Receipt #</th>
+                        <th className="px-gutter-md py-gutter-sm font-label text-label-sm">Date</th>
+                        <th className="px-gutter-md py-gutter-sm font-label text-label-sm">Collected By</th>
+                        <th className="px-gutter-md py-gutter-sm font-label text-label-sm">Mode / Ref</th>
+                        <th className="px-gutter-md py-gutter-sm font-label text-label-sm text-right">
+                          Paid
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-outline-subtle">
+                      {ledgerPayments.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-gutter-md py-gutter-md text-center text-body-sm">
+                            No payments collected yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        ledgerPayments.map((pay) => (
+                          <tr key={pay.id}>
+                            <td className="px-gutter-md py-gutter-sm font-mono text-mono-sm text-primary">
+                              {pay.receipt_no}
+                            </td>
+                            <td className="px-gutter-md py-gutter-sm text-body-sm">
+                              {formatDateIN(pay.payment_date)}
+                            </td>
+                            <td className="px-gutter-md py-gutter-sm text-body-sm">
+                              {pay.collector?.full_name || "Staff"}
+                              {pay.client_tx_id ? " (App)" : ""}
+                            </td>
+                            <td className="px-gutter-md py-gutter-sm text-body-sm">
+                              {pay.payment_mode}
+                              {pay.reference_no ? ` · ${pay.reference_no}` : ""}
+                            </td>
+                            <td className="px-gutter-md py-gutter-sm text-right font-label text-label-sm text-success tabular-nums">
+                              +{formatINRWhole(pay.amount)}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           </div>
         </div>

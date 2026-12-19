@@ -6,6 +6,7 @@ import type {
   DashboardKPIs,
   ExpiringSoonFefo,
   InventoryBatchView,
+  PaymentHistoryRow,
   Product,
   RetailerBalanceView,
   SalesByBrandMTD,
@@ -124,7 +125,7 @@ export async function fetchRetailersData() {
   const supabase = createClient();
   const today = new Date().toISOString().slice(0, 10);
 
-  const [retailersRes, beatsRes, todayPayRes] = await Promise.all([
+  const [retailersRes, beatsRes, todayPayRes, recentPayRes] = await Promise.all([
     supabase.from("retailer_balances_view").select("*").eq("is_active", true).order("shop_name"),
     supabase.from("beats").select("*").eq("is_active", true).order("name"),
     supabase
@@ -132,6 +133,19 @@ export async function fetchRetailersData() {
       .select("amount, payment_mode, status")
       .eq("payment_date", today)
       .neq("status", "BOUNCED"),
+    supabase
+      .from("payments")
+      .select(
+        `
+        id, receipt_no, client_tx_id, retailer_id, collected_by, payment_date,
+        payment_mode, amount, reference_no, notes, status, created_at,
+        retailer:retailers(shop_name, beat:beats(name)),
+        collector:profiles(full_name, role)
+      `
+      )
+      .order("payment_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(50),
   ]);
 
   const todayPayments = (todayPayRes.data ?? []) as Array<{
@@ -153,5 +167,6 @@ export async function fetchRetailersData() {
     collectedToday,
     upiToday,
     cashToday,
+    recentPayments: (recentPayRes.data as unknown as PaymentHistoryRow[] | null) ?? [],
   };
 }
