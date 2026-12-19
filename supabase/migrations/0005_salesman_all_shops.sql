@@ -167,9 +167,9 @@ $$;
 CREATE OR REPLACE FUNCTION public.sync_salesman_order(
   p_client_tx_id UUID,
   p_retailer_id UUID,
-  p_order_date DATE,
-  p_notes TEXT,
-  p_items JSONB
+  p_order_date DATE DEFAULT CURRENT_DATE,
+  p_notes TEXT DEFAULT '',
+  p_items JSONB DEFAULT '[]'::JSONB
 )
 RETURNS UUID
 LANGUAGE plpgsql
