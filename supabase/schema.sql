@@ -1106,6 +1106,21 @@ $$;
 -- 9. ANALYTICAL & DASHBOARD VIEWS (SECURITY_INVOKER = TRUE)
 -- ----------------------------------------------------------------------------
 
+-- Aggregate shop payments safely without exposing other salesmen's individual receipts
+CREATE OR REPLACE FUNCTION public.get_retailer_paid_totals()
+RETURNS TABLE(retailer_id UUID, total_paid NUMERIC(12,2))
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT p.retailer_id, COALESCE(SUM(p.amount), 0)::NUMERIC(12,2) AS total_paid
+  FROM public.payments p
+  WHERE p.status <> 'BOUNCED'
+    AND public.current_user_role() IN ('owner', 'salesman')
+  GROUP BY p.retailer_id;
+$$;
+
 -- Retailer running balance, overdue days & credit risk flags
 CREATE OR REPLACE VIEW public.retailer_balances_view
 WITH (security_invoker = true) AS
@@ -1146,14 +1161,7 @@ LEFT JOIN (
   WHERE status = 'FINAL'
   GROUP BY retailer_id
 ) inv ON inv.retailer_id = r.id
-LEFT JOIN (
-  SELECT
-    retailer_id,
-    SUM(amount) AS total_paid
-  FROM public.payments
-  WHERE status <> 'BOUNCED'
-  GROUP BY retailer_id
-) pay ON pay.retailer_id = r.id;
+LEFT JOIN public.get_retailer_paid_totals() pay ON pay.retailer_id = r.id;
 
 -- Inventory & active FEFO batches view (safe for all authenticated roles; no purchase_rate)
 CREATE OR REPLACE VIEW public.inventory_batches_view

@@ -14,6 +14,63 @@ DROP POLICY IF EXISTS invoices_select ON public.invoices;
 CREATE POLICY invoices_select ON public.invoices FOR SELECT TO authenticated
   USING (public.current_user_role() IN ('owner', 'salesman'));
 
+-- Helper so retailer_balances_view reflects true shop balance (including office/other payments)
+-- without exposing other salesmen's individual payment rows via payments RLS
+CREATE OR REPLACE FUNCTION public.get_retailer_paid_totals()
+RETURNS TABLE(retailer_id UUID, total_paid NUMERIC(12,2))
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT p.retailer_id, COALESCE(SUM(p.amount), 0)::NUMERIC(12,2) AS total_paid
+  FROM public.payments p
+  WHERE p.status <> 'BOUNCED'
+    AND public.current_user_role() IN ('owner', 'salesman')
+  GROUP BY p.retailer_id;
+$$;
+
+CREATE OR REPLACE VIEW public.retailer_balances_view
+WITH (security_invoker = true) AS
+SELECT
+  r.id,
+  r.beat_id,
+  b.name AS beat_name,
+  b.salesman_id,
+  r.shop_name,
+  r.owner_name,
+  r.phone,
+  r.address,
+  r.gstin,
+  r.state_code,
+  r.credit_limit,
+  r.credit_days,
+  r.is_active,
+  COALESCE(inv.total_invoiced, 0)::NUMERIC(12,2) AS total_invoiced,
+  COALESCE(pay.total_paid, 0)::NUMERIC(12,2) AS total_paid,
+  GREATEST(COALESCE(inv.total_invoiced, 0) - COALESCE(pay.total_paid, 0), 0)::NUMERIC(12,2) AS current_balance,
+  COALESCE((CURRENT_DATE - inv.oldest_unpaid_date), 0)::INTEGER AS overdue_days,
+  (
+    GREATEST(COALESCE(inv.total_invoiced, 0) - COALESCE(pay.total_paid, 0), 0) > 0
+    AND COALESCE((CURRENT_DATE - inv.oldest_unpaid_date), 0) > r.credit_days
+  ) AS is_overdue,
+  (
+    r.credit_limit > 0
+    AND GREATEST(COALESCE(inv.total_invoiced, 0) - COALESCE(pay.total_paid, 0), 0) > r.credit_limit
+  ) AS is_over_limit
+FROM public.retailers r
+JOIN public.beats b ON b.id = r.beat_id
+LEFT JOIN (
+  SELECT
+    retailer_id,
+    SUM(grand_total) AS total_invoiced,
+    MIN(invoice_date) FILTER (WHERE (grand_total - paid_amount) > 0) AS oldest_unpaid_date
+  FROM public.invoices
+  WHERE status = 'FINAL'
+  GROUP BY retailer_id
+) inv ON inv.retailer_id = r.id
+LEFT JOIN public.get_retailer_paid_totals() pay ON pay.retailer_id = r.id;
+
 CREATE OR REPLACE FUNCTION public.record_payment_with_allocations(
   p_retailer_id UUID,
   p_payment_mode TEXT,
