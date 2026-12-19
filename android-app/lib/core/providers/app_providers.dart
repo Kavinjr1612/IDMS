@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -94,4 +95,30 @@ final pendingSyncCountProvider = Provider<int>((ref) {
   final pOrders = orders.where((o) => o.syncStatus == 'PENDING_SYNC').length;
   final pPayments = payments.where((p) => p.syncStatus == 'PENDING_SYNC').length;
   return pOrders + pPayments;
+});
+
+final serverUnverifiedPaymentsProvider = StreamProvider<Map<String, double>>((ref) {
+  return ref.watch(databaseProvider).watchMeta('unverified_payments_json').map((raw) {
+    if (raw == null || raw.isEmpty) return <String, double>{};
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map((k, v) => MapEntry(k, (v as num).toDouble()));
+    } catch (_) {
+      return <String, double>{};
+    }
+  });
+});
+
+/// Total unverified collection amount per retailer (offline PENDING_SYNC + synced RECORDED awaiting Owner confirm)
+final unverifiedByRetailerProvider = Provider<Map<String, double>>((ref) {
+  final serverMap = ref.watch(serverUnverifiedPaymentsProvider).valueOrNull ?? {};
+  final localPays = ref.watch(localPaymentsStreamProvider).valueOrNull ?? [];
+
+  final combined = Map<String, double>.from(serverMap);
+  for (final p in localPays) {
+    if (p.syncStatus == 'PENDING_SYNC') {
+      combined[p.retailerId] = (combined[p.retailerId] ?? 0) + p.amount;
+    }
+  }
+  return combined;
 });

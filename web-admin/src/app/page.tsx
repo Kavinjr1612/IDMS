@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppLayout } from "@/components/AppLayout";
+import { PaymentVerifyModal } from "@/components/PaymentVerifyModal";
 import { fetchDashboardData } from "@/services/idms";
 import {
   formatDateIN,
+  formatINR,
   formatINRCompact,
   formatINRWhole,
   formatItemsQty,
@@ -13,6 +15,7 @@ import {
 import type {
   DashboardKPIs,
   ExpiringSoonFefo,
+  PaymentHistoryRow,
   SalesByBrandMTD,
   SyncedOrderRow,
 } from "@/types/database";
@@ -26,25 +29,26 @@ export default function DashboardPage() {
   const [salesByBrand, setSalesByBrand] = useState<SalesByBrandMTD[]>([]);
   const [expiringSoon, setExpiringSoon] = useState<ExpiringSoonFefo[]>([]);
   const [pendingOrders, setPendingOrders] = useState<SyncedOrderRow[]>([]);
+  const [pendingPayments, setPendingPayments] = useState<PaymentHistoryRow[]>([]);
+  const [balanceByRetailerId, setBalanceByRetailerId] = useState<Record<string, number>>({});
+  const [verifyTarget, setVerifyTarget] = useState<PaymentHistoryRow | null>(null);
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    const res = await fetchDashboardData();
+    if (res.error) setErrorMsg(res.error.message);
+    setKpis(res.kpis);
+    setSalesByBrand(res.salesByBrand);
+    setExpiringSoon(res.expiringSoon);
+    setPendingOrders(res.pendingOrders);
+    setPendingPayments(res.pendingPayments);
+    setBalanceByRetailerId(res.balanceByRetailerId);
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    async function load() {
-      setLoading(true);
-      const res = await fetchDashboardData();
-      if (!active) return;
-      if (res.error) setErrorMsg(res.error.message);
-      setKpis(res.kpis);
-      setSalesByBrand(res.salesByBrand);
-      setExpiringSoon(res.expiringSoon);
-      setPendingOrders(res.pendingOrders);
-      setLoading(false);
-    }
-    load();
-    return () => {
-      active = false;
-    };
-  }, []);
+    loadDashboard();
+  }, [loadDashboard]);
 
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -409,6 +413,113 @@ export default function DashboardPage() {
           </article>
         </section>
 
+        {/* 2.5 Pending Owner Payment Verifications (2-step safeguard) */}
+        <section
+          aria-label="Pending Payment Verifications"
+          className="bg-surface border border-outline-subtle rounded-md shadow-sm overflow-hidden"
+        >
+          <div className="px-gutter-xl py-gutter-lg border-b border-outline-subtle flex flex-wrap items-center justify-between gap-gutter-md bg-warning-container/25">
+            <div>
+              <h2 className="font-title text-title-md text-on-surface">
+                Pending Payment Verifications
+              </h2>
+              <p className="font-body text-body-sm text-on-surface-subtle">
+                Salesman field collections stay pending here without changing shop Due until you confirm
+              </p>
+            </div>
+            <span className="inline-flex items-center px-gutter-md py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-md tabular-nums">
+              {pendingPayments.length} awaiting confirmation
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead className="bg-surface-subtle border-b border-outline-subtle">
+                <tr>
+                  <th className="px-gutter-lg py-gutter-md font-label text-label-sm text-on-surface-muted">
+                    Receipt #
+                  </th>
+                  <th className="px-gutter-md py-gutter-md font-label text-label-sm text-on-surface-muted">
+                    Shop &amp; Salesman
+                  </th>
+                  <th className="px-gutter-md py-gutter-md font-label text-label-sm text-on-surface-muted">
+                    Mode &amp; Date
+                  </th>
+                  <th className="px-gutter-md py-gutter-md text-right font-label text-label-sm text-on-surface-muted">
+                    Shop Due
+                  </th>
+                  <th className="px-gutter-md py-gutter-md text-right font-label text-label-sm text-on-surface-muted">
+                    Entered Amount
+                  </th>
+                  <th className="px-gutter-lg py-gutter-md text-right font-label text-label-sm text-on-surface-muted">
+                    Owner Confirmation
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-subtle">
+                {pendingPayments.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="px-gutter-lg py-gutter-lg text-center font-body text-body-sm text-on-surface-subtle"
+                    >
+                      All salesman collections are verified.
+                    </td>
+                  </tr>
+                ) : (
+                  pendingPayments.map((pay) => {
+                    const due = balanceByRetailerId[pay.retailer_id] ?? 0;
+                    const over = Number(pay.amount) > due;
+                    return (
+                      <tr key={pay.id} className="hover:bg-surface-canvas">
+                        <td className="px-gutter-lg py-gutter-md font-mono text-mono-sm text-primary">
+                          {pay.receipt_no}
+                        </td>
+                        <td className="px-gutter-md py-gutter-md">
+                          <div className="font-title text-title-sm text-on-surface">
+                            {pay.retailer?.shop_name ?? "—"}
+                          </div>
+                          <div className="text-body-sm text-on-surface-subtle">
+                            By {pay.collector?.full_name ?? "Salesman"}
+                          </div>
+                        </td>
+                        <td className="px-gutter-md py-gutter-md text-body-sm">
+                          <div className="font-label text-label-sm">{pay.payment_mode}</div>
+                          <div className="text-on-surface-subtle">{formatDateIN(pay.payment_date)}</div>
+                        </td>
+                        <td className="px-gutter-md py-gutter-md text-right tabular-nums text-body-sm">
+                          {formatINRWhole(due)}
+                        </td>
+                        <td className="px-gutter-md py-gutter-md text-right tabular-nums">
+                          <span
+                            className={`font-title text-title-sm ${
+                              over ? "text-danger" : "text-on-surface"
+                            }`}
+                          >
+                            {formatINR(pay.amount)}
+                          </span>
+                          {over && (
+                            <span className="block text-body-sm text-danger">Exceeds Due!</span>
+                          )}
+                        </td>
+                        <td className="px-gutter-lg py-gutter-md text-right">
+                          <button
+                            type="button"
+                            onClick={() => setVerifyTarget(pay)}
+                            className="bg-success hover:bg-success/90 text-on-primary px-gutter-md py-gutter-xs rounded font-label text-label-sm"
+                          >
+                            Verify / Review
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
         {/* 3. Bottom Table: Recent Synced Field Orders */}
         <section
           aria-label="Recent Synced Field Orders"
@@ -534,6 +645,13 @@ export default function DashboardPage() {
           </div>
         </section>
       </main>
+
+      <PaymentVerifyModal
+        payment={verifyTarget}
+        shopCurrentDue={verifyTarget ? (balanceByRetailerId[verifyTarget.retailer_id] ?? 0) : 0}
+        onClose={() => setVerifyTarget(null)}
+        onCompleted={loadDashboard}
+      />
     </AppLayout>
   );
 }

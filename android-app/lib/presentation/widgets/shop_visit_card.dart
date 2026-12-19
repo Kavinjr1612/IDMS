@@ -8,6 +8,7 @@ class ShopVisitCard extends StatelessWidget {
   final bool hasPendingSync;
   final String? routeTag;
   final bool isAssignedBeat;
+  final double pendingVerificationAmount;
   final VoidCallback onTakeOrder;
   final VoidCallback onCollect;
 
@@ -19,6 +20,7 @@ class ShopVisitCard extends StatelessWidget {
     required this.onCollect,
     this.routeTag,
     this.isAssignedBeat = true,
+    this.pendingVerificationAmount = 0,
   });
 
   @override
@@ -119,6 +121,22 @@ class ShopVisitCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (pendingVerificationAmount > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: IdmsColors.warningContainer,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'Pending Verify: ${formatINR(pendingVerificationAmount)}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: IdmsColors.onWarningContainer,
+                    ),
+                  ),
+                ),
               if (routeTag != null)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

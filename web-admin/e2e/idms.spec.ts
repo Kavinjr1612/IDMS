@@ -61,6 +61,7 @@ test.describe.serial("IDMS Web Admin End-to-End Flows", () => {
     }
     if (createdRetailerId) {
       await admin.from("payments").delete().eq("retailer_id", createdRetailerId);
+      await admin.from("invoices").delete().eq("retailer_id", createdRetailerId);
       await admin.from("retailers").delete().eq("id", createdRetailerId);
     }
     if (createdProductId) {
@@ -114,13 +115,13 @@ test.describe.serial("IDMS Web Admin End-to-End Flows", () => {
 
     for (const r of routes) {
       await page.locator(`aside nav a[href="${r.path}"]`).click();
-      await page.waitForURL(`**${r.path}`);
+      await expect(page).toHaveURL(new RegExp(`${r.path === "/" ? "/$" : r.path}$`));
       await expect(page.getByRole("heading", { name: new RegExp(r.heading, "i") })).toBeVisible();
     }
 
     // 3. Create Brand + Product on /inventory
     await page.locator('aside nav a[href="/inventory"]').click();
-    await page.waitForURL("**/inventory");
+    await expect(page).toHaveURL(/\/inventory$/);
     await page.getByRole("button", { name: "+ Add Product" }).click();
 
     const productModal = page.locator("div.fixed", { hasText: "Add Product SKU" });
@@ -148,7 +149,7 @@ test.describe.serial("IDMS Web Admin End-to-End Flows", () => {
 
     // 4. Create Retailer Shop on /retailers
     await page.locator('aside nav a[href="/retailers"]').click();
-    await page.waitForURL("**/retailers");
+    await expect(page).toHaveURL(/\/retailers$/);
     await page.getByRole("button", { name: "+ Add Shop" }).click();
 
     const shopModal = page.locator("div.fixed", { hasText: "Add Retailer Shop" });
@@ -210,12 +211,12 @@ test.describe.serial("IDMS Web Admin End-to-End Flows", () => {
 
     // 5. Convert Incoming Order to GST Bill on /orders -> /billing
     await page.locator('aside nav a[href="/orders"]').click();
-    await page.waitForURL("**/orders");
+    await expect(page).toHaveURL(/\/orders$/);
     const orderRow = page.locator("tr", { hasText: orderNo });
     await expect(orderRow).toBeVisible();
     await orderRow.getByRole("button", { name: "Convert to GST Bill" }).click();
 
-    await page.waitForURL(`**/billing?orderId=${createdOrderId}`);
+    await expect(page).toHaveURL(new RegExp(`/billing\\?orderId=${createdOrderId}$`));
     await expect(page.locator(`input[value="${productName}"]`).first()).toBeVisible();
     await page.getByRole("button", { name: "Save Draft" }).click();
     await expect(page.getByText(/Saved Draft Invoice/i)).toBeVisible();
@@ -228,9 +229,27 @@ test.describe.serial("IDMS Web Admin End-to-End Flows", () => {
     expect(invRow?.status).toBe("DRAFT");
     createdInvoiceId = invRow!.id;
 
+    // Seed an unpaid FINAL receivable on our E2E shop so due-cap allows recording a payment cleanly
+    const { error: finInvErr } = await admin.from("invoices").insert({
+      invoice_no: `E2E/${String(stamp).slice(-6)}`,
+      fy_code: "26-27",
+      invoice_date: new Date().toISOString().slice(0, 10),
+      retailer_id: createdRetailerId!,
+      invoice_type: "B2C",
+      supply_type: "INTRA_STATE",
+      place_of_supply_state_code: "27",
+      subtotal_amount: 500,
+      taxable_amount: 500,
+      grand_total: 500,
+      paid_amount: 0,
+      status: "FINAL",
+      created_by: tempOwnerId,
+    });
+    if (finInvErr) throw new Error(`Failed to seed E2E due invoice: ${finInvErr.message}`);
+
     // 6. Record a Payment on /retailers for our E2E shop
     await page.locator('aside nav a[href="/retailers"]').click();
-    await page.waitForURL("**/retailers");
+    await expect(page).toHaveURL(/\/retailers$/);
     const retailerRow = page.locator("tr", { hasText: shopName }).first();
     await retailerRow.getByRole("button", { name: "Record Payment" }).click();
 

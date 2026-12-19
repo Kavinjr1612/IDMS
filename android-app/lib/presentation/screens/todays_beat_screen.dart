@@ -70,6 +70,7 @@ class _TodaysBeatScreenState extends ConsumerState<TodaysBeatScreen> {
     final effectiveDay = resolveEffectiveBeatDay(selectedDaySetting);
     final orders = ref.watch(localOrdersStreamProvider).valueOrNull ?? [];
     final payments = ref.watch(localPaymentsStreamProvider).valueOrNull ?? [];
+    final unverifiedMap = ref.watch(unverifiedByRetailerProvider);
 
     final matchingBeats = beats.where((b) {
       if (selectedDaySetting == 'ALL') return true;
@@ -467,6 +468,7 @@ class _TodaysBeatScreenState extends ConsumerState<TodaysBeatScreen> {
                     return ShopVisitCard(
                       shop: shop,
                       hasPendingSync: hasPending,
+                      pendingVerificationAmount: unverifiedMap[shop.id] ?? 0,
                       onTakeOrder: () => context.push('/take-order/${shop.id}'),
                       onCollect: () => context.push('/collect/${shop.id}'),
                     );

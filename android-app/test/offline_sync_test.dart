@@ -79,6 +79,9 @@ class FakeRemoteSyncGateway implements RemoteSyncGateway {
   Future<List<Map<String, dynamic>>> fetchFinalInvoices() async => [];
 
   @override
+  Future<List<Map<String, dynamic>>> fetchPendingRecordedPayments() async => [];
+
+  @override
   Future<void> logSyncPull(String userId, int recordsCount) async {}
 
   @override
@@ -185,5 +188,29 @@ void main() {
     final allOrders = await db.watchAllOrders().first;
     expect(allOrders.single.syncStatus, 'SYNCED');
     expect(allOrders.single.serverOrderId, 'srv-order-1');
+  });
+
+  test('offline payment collection keeps official shop Due unchanged until owner verification',
+      () async {
+    const payTxId = '22222222-2222-4222-8222-222222222222';
+    final before = await db.getRetailer('ret-1');
+    expect(before!.currentBalance, 500);
+
+    await db.saveOfflinePayment(
+      payment: LocalPaymentsCompanion.insert(
+        clientTxId: payTxId,
+        retailerId: 'ret-1',
+        retailerName: 'Patel Kirana',
+        paymentDate: '2026-12-19',
+        paymentMode: 'Cash',
+        amount: 300,
+      ),
+      retailerId: 'ret-1',
+      paidAmount: 300,
+    );
+
+    final after = await db.getRetailer('ret-1');
+    expect(after!.currentBalance, 500); // Official Due must remain unchanged until Owner confirms
+    expect(after.visitedToday, isTrue);
   });
 }

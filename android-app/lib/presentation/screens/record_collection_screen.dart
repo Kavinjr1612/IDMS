@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
@@ -38,7 +39,22 @@ class _RecordCollectionScreenState extends ConsumerState<RecordCollectionScreen>
   @override
   void initState() {
     super.initState();
+    _amountController.addListener(() {
+      if (mounted) setState(() {});
+    });
     _loadData();
+  }
+
+  double _computeMaxCollectable(double unverifiedPending) {
+    final officialDue = _retailer?.currentBalance ?? 0;
+    final remainingAfterPending = (officialDue - unverifiedPending).clamp(0.0, officialDue);
+    if (_selectedInvoiceIds.isNotEmpty) {
+      final sum = _openInvoices
+          .where((x) => _selectedInvoiceIds.contains(x.id))
+          .fold<double>(0, (s, x) => s + x.balanceDue);
+      return sum < remainingAfterPending ? sum : remainingAfterPending;
+    }
+    return remainingAfterPending;
   }
 
   Future<void> _loadData() async {
@@ -49,10 +65,12 @@ class _RecordCollectionScreenState extends ConsumerState<RecordCollectionScreen>
     setState(() {
       _retailer = r;
       _openInvoices = invoices;
-      if (r != null && r.currentBalance > 0) {
-        _amountController.text = r.currentBalance.round().toString();
-      }
     });
+    final unverified = ref.read(unverifiedByRetailerProvider)[widget.retailerId] ?? 0;
+    final maxCap = _computeMaxCollectable(unverified);
+    if (maxCap > 0) {
+      _amountController.text = maxCap.toStringAsFixed(maxCap.truncateToDouble() == maxCap ? 0 : 2);
+    }
   }
 
   @override
@@ -71,15 +89,15 @@ class _RecordCollectionScreenState extends ConsumerState<RecordCollectionScreen>
       }
 
       if (_selectedInvoiceIds.isNotEmpty) {
-        final sum = _openInvoices
-            .where((x) => _selectedInvoiceIds.contains(x.id))
-            .fold<double>(0, (s, x) => s + x.balanceDue);
-        _amountController.text = sum.round().toString();
+        final unverified = ref.read(unverifiedByRetailerProvider)[widget.retailerId] ?? 0;
+        final cap = _computeMaxCollectable(unverified);
+        _amountController.text =
+            cap > 0 ? cap.toStringAsFixed(cap.truncateToDouble() == cap ? 0 : 2) : '0';
       }
     });
   }
 
-  Future<void> _saveCollection() async {
+  Future<void> _saveCollection(double maxCollectable) async {
     if (_saving) return;
     final amt = double.tryParse(_amountController.text.trim()) ?? 0;
     if (amt <= 0) {
@@ -88,6 +106,47 @@ class _RecordCollectionScreenState extends ConsumerState<RecordCollectionScreen>
       );
       return;
     }
+
+    if (amt > maxCollectable + 0.01) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Amount Exceeds Pending Due'),
+          content: Text(
+            'You entered ${formatINR(amt, decimals: true)}, but maximum collectable due is ${formatINR(maxCollectable, decimals: true)}.\n\nPlease enter an amount within the pending balance.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Fix Amount'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    final officialDue = _retailer?.currentBalance ?? 0;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Confirm Collection'),
+        content: Text(
+          'Record ${formatINR(amt, decimals: true)} via $_paymentMode from ${_retailer?.shopName ?? 'Retailer'}?\n\nOfficial shop Due (${formatINR(officialDue, decimals: true)}) will stay unchanged until the Owner verifies this payment.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Confirm & Save'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
 
     setState(() => _saving = true);
     try {
@@ -122,8 +181,8 @@ class _RecordCollectionScreenState extends ConsumerState<RecordCollectionScreen>
         SnackBar(
           content: Text(
             syncedNow
-                ? 'Collection saved and synced to office!'
-                : 'Collection saved offline (Pending Sync).',
+                ? 'Collection synced — awaiting Owner verification.'
+                : 'Collection saved offline (Pending Sync & Owner verification).',
           ),
         ),
       );
@@ -135,6 +194,10 @@ class _RecordCollectionScreenState extends ConsumerState<RecordCollectionScreen>
 
   @override
   Widget build(BuildContext context) {
+    final unverifiedPending = ref.watch(unverifiedByRetailerProvider)[widget.retailerId] ?? 0;
+    final maxCollectable = _computeMaxCollectable(unverifiedPending);
+    final typedAmt = double.tryParse(_amountController.text.trim()) ?? 0;
+    final exceedsDue = typedAmt > maxCollectable + 0.01;
     return Scaffold(
       backgroundColor: IdmsColors.surface,
       body: Column(
@@ -259,18 +322,34 @@ class _RecordCollectionScreenState extends ConsumerState<RecordCollectionScreen>
                   decoration: BoxDecoration(
                     color: IdmsColors.surfaceLowest,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: IdmsColors.outlineVariant),
+                    border: Border.all(
+                      color: exceedsDue ? IdmsColors.error : IdmsColors.outlineVariant,
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Amount Received (₹)',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: IdmsColors.onSurface,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Amount Received (₹)',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: IdmsColors.onSurface,
+                            ),
+                          ),
+                          if (maxCollectable > 0)
+                            TextButton(
+                              onPressed: () {
+                                _amountController.text = maxCollectable.toStringAsFixed(
+                                  maxCollectable.truncateToDouble() == maxCollectable ? 0 : 2,
+                                );
+                              },
+                              child: Text('Fill Max (${formatINR(maxCollectable)})'),
+                            ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Container(
@@ -278,7 +357,10 @@ class _RecordCollectionScreenState extends ConsumerState<RecordCollectionScreen>
                         decoration: BoxDecoration(
                           color: IdmsColors.surfaceLow,
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: IdmsColors.outlineVariant, width: 2),
+                          border: Border.all(
+                            color: exceedsDue ? IdmsColors.error : IdmsColors.outlineVariant,
+                            width: 2,
+                          ),
                         ),
                         child: Row(
                           children: [
@@ -295,10 +377,13 @@ class _RecordCollectionScreenState extends ConsumerState<RecordCollectionScreen>
                               child: TextField(
                                 controller: _amountController,
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                style: const TextStyle(
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+                                ],
+                                style: TextStyle(
                                   fontSize: 28,
                                   fontWeight: FontWeight.w700,
-                                  color: IdmsColors.onSurface,
+                                  color: exceedsDue ? IdmsColors.error : IdmsColors.onSurface,
                                 ),
                                 decoration: const InputDecoration(
                                   border: InputBorder.none,
@@ -309,6 +394,25 @@ class _RecordCollectionScreenState extends ConsumerState<RecordCollectionScreen>
                           ],
                         ),
                       ),
+                      const SizedBox(height: 8),
+                      if (exceedsDue)
+                        Text(
+                          'Cannot exceed pending collectable balance of ${formatINR(maxCollectable, decimals: true)}.',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: IdmsColors.error,
+                          ),
+                        )
+                      else
+                        Text(
+                          'Collectable limit: ${formatINR(maxCollectable, decimals: true)}${unverifiedPending > 0 ? ' (${formatINR(unverifiedPending)} already awaiting Owner verification)' : ''}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: IdmsColors.onSurfaceVariant,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -510,7 +614,9 @@ class _RecordCollectionScreenState extends ConsumerState<RecordCollectionScreen>
               width: double.infinity,
               height: 48,
               child: FilledButton.icon(
-                onPressed: _saving ? null : _saveCollection,
+                onPressed: (_saving || exceedsDue || maxCollectable <= 0)
+                    ? null
+                    : () => _saveCollection(maxCollectable),
                 style: FilledButton.styleFrom(
                   backgroundColor: IdmsColors.primary,
                   shape: RoundedRectangleBorder(
@@ -519,7 +625,11 @@ class _RecordCollectionScreenState extends ConsumerState<RecordCollectionScreen>
                 ),
                 icon: const Icon(Icons.verified_user_outlined, size: 18),
                 label: Text(
-                  _saving ? 'Saving Offline...' : 'Save Collection (Offline Safe)',
+                  _saving
+                      ? 'Saving Offline...'
+                      : maxCollectable <= 0
+                          ? 'No Pending Due to Collect'
+                          : 'Review & Save Collection',
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                 ),
               ),

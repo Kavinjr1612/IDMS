@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { AppLayout } from "@/components/AppLayout";
+import { PaymentVerifyModal } from "@/components/PaymentVerifyModal";
 import { createClient } from "@/lib/supabase/client";
 import { fetchRetailersData } from "@/services/idms";
 import { formatDateIN, formatINRWhole } from "@/lib/format";
@@ -16,7 +17,10 @@ export default function RetailersPage() {
   const [upiToday, setUpiToday] = useState(0);
   const [cashToday, setCashToday] = useState(0);
   const [recentPayments, setRecentPayments] = useState<PaymentHistoryRow[]>([]);
-  const [collectionFilter, setCollectionFilter] = useState<"all" | "field" | "office">("all");
+  const [collectionFilter, setCollectionFilter] = useState<"all" | "pending" | "field" | "office">(
+    "all"
+  );
+  const [verifyPayment, setVerifyPayment] = useState<PaymentHistoryRow | null>(null);
 
   const [globalSearch, setGlobalSearch] = useState("");
   const [shopSearch, setShopSearch] = useState("");
@@ -566,6 +570,10 @@ export default function RetailersPage() {
             <div className="inline-flex items-center bg-surface-subtle p-gutter-xs rounded border border-outline-subtle">
               {[
                 { key: "all", label: "All Receipts" },
+                {
+                  key: "pending",
+                  label: `Pending Verify (${recentPayments.filter((p) => p.status === "RECORDED").length})`,
+                },
                 { key: "field", label: "Field App Sync" },
                 { key: "office", label: "Office Desk" },
               ].map((opt) => {
@@ -574,7 +582,9 @@ export default function RetailersPage() {
                   <button
                     key={opt.key}
                     type="button"
-                    onClick={() => setCollectionFilter(opt.key as "all" | "field" | "office")}
+                    onClick={() =>
+                      setCollectionFilter(opt.key as "all" | "pending" | "field" | "office")
+                    }
                     className={`px-gutter-md py-gutter-xs rounded-sm font-label text-label-sm transition-colors ${
                       active
                         ? "bg-primary text-on-primary"
@@ -605,19 +615,23 @@ export default function RetailersPage() {
                     Collected By
                   </th>
                   <th scope="col" className="px-gutter-sm py-gutter-sm font-label text-label-sm text-on-surface-muted">
-                    Source
-                  </th>
-                  <th scope="col" className="px-gutter-sm py-gutter-sm font-label text-label-sm text-on-surface-muted">
                     Mode &amp; Ref
                   </th>
-                  <th scope="col" className="px-gutter-md py-gutter-sm text-right font-label text-label-sm text-on-surface-muted">
+                  <th scope="col" className="px-gutter-sm py-gutter-sm font-label text-label-sm text-on-surface-muted">
+                    Verification
+                  </th>
+                  <th scope="col" className="px-gutter-sm py-gutter-sm text-right font-label text-label-sm text-on-surface-muted">
                     Amount (₹)
+                  </th>
+                  <th scope="col" className="px-gutter-md py-gutter-sm text-right font-label text-label-sm text-on-surface-muted">
+                    Action
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-subtle">
                 {recentPayments
                   .filter((p) => {
+                    if (collectionFilter === "pending" && p.status !== "RECORDED") return false;
                     if (collectionFilter === "field" && !p.client_tx_id) return false;
                     if (collectionFilter === "office" && p.client_tx_id) return false;
                     const q = (shopSearch || globalSearch).trim().toLowerCase();
@@ -631,6 +645,18 @@ export default function RetailersPage() {
                   })
                   .map((p) => {
                     const isField = Boolean(p.client_tx_id);
+                    const statusBadge =
+                      p.status === "VERIFIED"
+                        ? "bg-success-container text-on-success-container"
+                        : p.status === "BOUNCED"
+                          ? "bg-danger-container text-on-danger-container"
+                          : "bg-warning-container text-on-warning-container";
+                    const statusText =
+                      p.status === "VERIFIED"
+                        ? "Verified"
+                        : p.status === "BOUNCED"
+                          ? "Rejected"
+                          : "Pending Verify";
                     return (
                       <tr key={p.id} className="hover:bg-surface-canvas">
                         <td className="px-gutter-md py-gutter-md font-mono text-mono-sm text-primary">
@@ -650,16 +676,8 @@ export default function RetailersPage() {
                           </div>
                         </td>
                         <td className="px-gutter-sm py-gutter-md text-body-sm text-on-surface">
-                          {p.collector?.full_name || "Staff"}
-                        </td>
-                        <td className="px-gutter-sm py-gutter-md">
-                          <span
-                            className={`inline-flex px-gutter-sm py-0.5 rounded-full font-label text-label-sm ${
-                              isField
-                                ? "bg-primary-container text-on-primary-container"
-                                : "bg-surface-subtle text-on-surface-muted"
-                            }`}
-                          >
+                          <div>{p.collector?.full_name || "Staff"}</div>
+                          <span className="text-body-sm text-on-surface-subtle">
                             {isField ? "Field App" : "Office Desk"}
                           </span>
                         </td>
@@ -673,8 +691,28 @@ export default function RetailersPage() {
                             </span>
                           ) : null}
                         </td>
-                        <td className="px-gutter-md py-gutter-md text-right font-title text-title-sm text-success tabular-nums">
+                        <td className="px-gutter-sm py-gutter-md">
+                          <span
+                            className={`inline-flex px-gutter-sm py-0.5 rounded-full font-label text-label-sm ${statusBadge}`}
+                          >
+                            {statusText}
+                          </span>
+                        </td>
+                        <td className="px-gutter-sm py-gutter-md text-right font-title text-title-sm text-success tabular-nums">
                           +{formatINRWhole(p.amount)}
+                        </td>
+                        <td className="px-gutter-md py-gutter-md text-right">
+                          {p.status === "RECORDED" ? (
+                            <button
+                              type="button"
+                              onClick={() => setVerifyPayment(p)}
+                              className="px-gutter-sm py-gutter-xs rounded bg-success text-on-primary font-label text-label-sm"
+                            >
+                              Verify / Review
+                            </button>
+                          ) : (
+                            <span className="text-body-sm text-on-surface-subtle">—</span>
+                          )}
                         </td>
                       </tr>
                     );
@@ -682,7 +720,7 @@ export default function RetailersPage() {
                 {recentPayments.length === 0 && (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={8}
                       className="px-gutter-md py-gutter-xl text-center text-body-sm text-on-surface-subtle"
                     >
                       {loading ? "Loading collections..." : "No payment receipts recorded yet."}
@@ -1043,6 +1081,18 @@ export default function RetailersPage() {
           </div>
         </div>
       )}
+      <PaymentVerifyModal
+        payment={verifyPayment}
+        shopCurrentDue={
+          verifyPayment
+            ? Number(
+                retailers.find((r) => r.id === verifyPayment.retailer_id)?.current_balance ?? 0
+              )
+            : 0
+        }
+        onClose={() => setVerifyPayment(null)}
+        onCompleted={loadAll}
+      />
     </AppLayout>
   );
 }

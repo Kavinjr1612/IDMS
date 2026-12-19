@@ -138,7 +138,7 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  // --- Offline Payment Collection ---
+  // --- Offline Payment Collection (official Due changes only after Owner verifies) ---
   Future<void> saveOfflinePayment({
     required LocalPaymentsCompanion payment,
     required String retailerId,
@@ -146,16 +146,9 @@ class AppDatabase extends _$AppDatabase {
   }) async {
     await transaction(() async {
       await into(localPayments).insert(payment);
-      final r = await getRetailer(retailerId);
-      if (r != null) {
-        final nextBal = (r.currentBalance - paidAmount).clamp(0.0, double.infinity);
-        await (update(cachedRetailers)..where((t) => t.id.equals(retailerId))).write(
-          CachedRetailersCompanion(
-            currentBalance: Value(nextBal),
-            visitedToday: const Value(true),
-          ),
-        );
-      }
+      await (update(cachedRetailers)..where((t) => t.id.equals(retailerId))).write(
+        const CachedRetailersCompanion(visitedToday: Value(true)),
+      );
     });
   }
 

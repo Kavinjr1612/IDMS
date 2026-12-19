@@ -78,6 +78,7 @@ class _AllShopsTabState extends ConsumerState<AllShopsTab> {
     final allRetailers = ref.watch(retailersStreamProvider).valueOrNull ?? [];
     final orders = ref.watch(localOrdersStreamProvider).valueOrNull ?? [];
     final payments = ref.watch(localPaymentsStreamProvider).valueOrNull ?? [];
+    final unverifiedMap = ref.watch(unverifiedByRetailerProvider);
 
     final assignedBeatIds = beats.map((b) => b.id).toSet();
 
@@ -284,6 +285,7 @@ class _AllShopsTabState extends ConsumerState<AllShopsTab> {
                       hasPendingSync: pendingRetailerIds.contains(shop.id),
                       routeTag: mine ? 'My Beat: ${shop.beatName}' : 'Beat: ${shop.beatName}',
                       isAssignedBeat: mine,
+                      pendingVerificationAmount: unverifiedMap[shop.id] ?? 0,
                       onTakeOrder: () => context.push('/take-order/${shop.id}'),
                       onCollect: () => context.push('/collect/${shop.id}'),
                     );

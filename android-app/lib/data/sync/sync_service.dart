@@ -26,6 +26,7 @@ abstract class RemoteSyncGateway {
   Future<List<Map<String, dynamic>>> fetchActiveProducts();
   Future<List<Map<String, dynamic>>> fetchActiveBatches();
   Future<List<Map<String, dynamic>>> fetchFinalInvoices();
+  Future<List<Map<String, dynamic>>> fetchPendingRecordedPayments();
   Future<void> logSyncPull(String userId, int recordsCount);
   Future<String> pushSalesmanOrder(Map<String, dynamic> params);
   Future<String> pushPaymentAllocation(Map<String, dynamic> params);
@@ -87,6 +88,15 @@ class SupabaseRemoteSyncGateway implements RemoteSyncGateway {
         .from('invoices')
         .select('id, retailer_id, invoice_no, invoice_date, grand_total, paid_amount')
         .eq('status', 'FINAL');
+    return List<Map<String, dynamic>>.from(res as List);
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchPendingRecordedPayments() async {
+    final res = await supabase
+        .from('payments')
+        .select('retailer_id, amount')
+        .eq('status', 'RECORDED');
     return List<Map<String, dynamic>>.from(res as List);
   }
 
@@ -237,6 +247,21 @@ class SyncService {
         products: productsComp,
         openInvoices: openInvoicesComp,
       );
+
+      // Track synced collections still awaiting Owner verification
+      final unverifiedByRetailer = <String, double>{};
+      try {
+        final recordedRes = await gateway.fetchPendingRecordedPayments();
+        for (final p in recordedRes) {
+          final rid = p['retailer_id'] as String?;
+          final amt = (p['amount'] as num?)?.toDouble() ?? 0;
+          if (rid == null || amt <= 0) continue;
+          unverifiedByRetailer[rid] = (unverifiedByRetailer[rid] ?? 0) + amt;
+        }
+      } catch (_) {
+        // Ignore if payments query is unavailable
+      }
+      await db.setMeta('unverified_payments_json', jsonEncode(unverifiedByRetailer));
 
       await gateway.logSyncPull(userId, retailersComp.length + productsComp.length);
       return const SyncResult(pullCompleted: true);
