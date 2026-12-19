@@ -31,6 +31,12 @@ class AppDatabase extends _$AppDatabase {
     return row?.value;
   }
 
+  Stream<String?> watchMeta(String key) {
+    return (select(syncMetadata)..where((t) => t.key.equals(key)))
+        .watchSingleOrNull()
+        .map((row) => row?.value);
+  }
+
   Future<void> setMeta(String key, String value) async {
     await into(syncMetadata).insertOnConflictUpdate(
       SyncMetadataCompanion(key: Value(key), value: Value(value)),

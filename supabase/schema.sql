@@ -911,21 +911,8 @@ BEGIN
     RAISE EXCEPTION 'Unauthorized';
   END IF;
 
-  IF v_role = 'salesman' THEN
-    IF NOT (
-      EXISTS (
-        SELECT 1 FROM public.retailers r
-        JOIN public.beats b ON b.id = r.beat_id
-        WHERE r.id = p_retailer_id AND b.salesman_id = auth.uid()
-      )
-      OR EXISTS (
-        SELECT 1 FROM public.beat_retailers br
-        JOIN public.beats b ON b.id = br.beat_id
-        WHERE br.retailer_id = p_retailer_id AND b.salesman_id = auth.uid()
-      )
-    ) THEN
-      RAISE EXCEPTION 'Salesman can only record collections for assigned beat retailers.';
-    END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.retailers WHERE id = p_retailer_id AND is_active = TRUE) THEN
+    RAISE EXCEPTION 'Retailer % not found or inactive.', p_retailer_id;
   END IF;
 
   IF p_client_tx_id IS NOT NULL THEN
@@ -1051,10 +1038,6 @@ BEGIN
        )
      ORDER BY (b.id = v_retailer.beat_id) DESC
      LIMIT 1;
-
-    IF v_matched_beat_id IS NULL THEN
-      RAISE EXCEPTION 'Cannot book order for retailer outside assigned beat.';
-    END IF;
   END IF;
 
   v_order_no := 'ORD-' || to_char(CURRENT_DATE, 'YYMMDD') || '-' || upper(substring(gen_random_uuid()::TEXT from 1 for 4));
@@ -1378,43 +1361,21 @@ CREATE POLICY stock_ledger_select ON public.stock_ledger FOR SELECT TO authentic
 CREATE POLICY stock_ledger_insert ON public.stock_ledger FOR INSERT TO authenticated
   WITH CHECK (public.current_user_role() = 'owner');
 
--- BEATS & RETAILERS (Salesmen see ONLY their assigned beats & retailers)
+-- BEATS & RETAILERS (Salesmen can read all active beats & retailers for All Shops + Today's Beat filtering)
 CREATE POLICY beats_select ON public.beats FOR SELECT TO authenticated
-  USING (
-    public.current_user_role() = 'owner'
-    OR (public.current_user_role() = 'salesman' AND salesman_id = auth.uid())
-  );
+  USING (public.current_user_role() IN ('owner', 'salesman'));
 CREATE POLICY beats_write ON public.beats FOR ALL TO authenticated
   USING (public.current_user_role() = 'owner')
   WITH CHECK (public.current_user_role() = 'owner');
 
 CREATE POLICY retailers_select ON public.retailers FOR SELECT TO authenticated
-  USING (
-    public.current_user_role() = 'owner'
-    OR (
-      public.current_user_role() = 'salesman'
-      AND (
-        EXISTS (SELECT 1 FROM public.beats b WHERE b.id = retailers.beat_id AND b.salesman_id = auth.uid())
-        OR EXISTS (
-          SELECT 1 FROM public.beat_retailers br
-          JOIN public.beats b ON b.id = br.beat_id
-          WHERE br.retailer_id = retailers.id AND b.salesman_id = auth.uid()
-        )
-      )
-    )
-  );
+  USING (public.current_user_role() IN ('owner', 'salesman'));
 CREATE POLICY retailers_write ON public.retailers FOR ALL TO authenticated
   USING (public.current_user_role() = 'owner')
   WITH CHECK (public.current_user_role() = 'owner');
 
 CREATE POLICY beat_retailers_select ON public.beat_retailers FOR SELECT TO authenticated
-  USING (
-    public.current_user_role() = 'owner'
-    OR (
-      public.current_user_role() = 'salesman'
-      AND EXISTS (SELECT 1 FROM public.beats b WHERE b.id = beat_retailers.beat_id AND b.salesman_id = auth.uid())
-    )
-  );
+  USING (public.current_user_role() IN ('owner', 'salesman'));
 CREATE POLICY beat_retailers_write ON public.beat_retailers FOR ALL TO authenticated
   USING (public.current_user_role() = 'owner')
   WITH CHECK (public.current_user_role() = 'owner');
@@ -1456,24 +1417,7 @@ CREATE POLICY invoice_seq_office ON public.invoice_sequences FOR ALL TO authenti
   WITH CHECK (public.current_user_role() = 'owner');
 
 CREATE POLICY invoices_select ON public.invoices FOR SELECT TO authenticated
-  USING (
-    public.current_user_role() = 'owner'
-    OR (
-      public.current_user_role() = 'salesman'
-      AND (
-        EXISTS (
-          SELECT 1 FROM public.retailers r
-          JOIN public.beats b ON b.id = r.beat_id
-          WHERE r.id = invoices.retailer_id AND b.salesman_id = auth.uid()
-        )
-        OR EXISTS (
-          SELECT 1 FROM public.beat_retailers br
-          JOIN public.beats b ON b.id = br.beat_id
-          WHERE br.retailer_id = invoices.retailer_id AND b.salesman_id = auth.uid()
-        )
-      )
-    )
-  );
+  USING (public.current_user_role() IN ('owner', 'salesman'));
 CREATE POLICY invoices_write ON public.invoices FOR ALL TO authenticated
   USING (public.current_user_role() = 'owner')
   WITH CHECK (public.current_user_role() = 'owner');

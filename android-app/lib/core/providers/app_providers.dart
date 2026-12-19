@@ -1,8 +1,29 @@
+import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../data/local/app_database.dart';
 import '../../data/sync/sync_service.dart';
+
+const List<String> beatWeekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
+String todayWeekdayName() => beatWeekdays[DateTime.now().weekday - 1];
+
+/// Resolves stored beat day setting ('AUTO', 'ALL', 'Daily', or weekday) to an effective filter label
+String resolveEffectiveBeatDay(String setting) {
+  if (setting.isEmpty || setting == 'AUTO') {
+    return todayWeekdayName();
+  }
+  return setting;
+}
 
 final databaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase();
@@ -58,6 +79,29 @@ final localOrdersStreamProvider = StreamProvider<List<LocalOrder>>((ref) {
 
 final localPaymentsStreamProvider = StreamProvider<List<LocalPayment>>((ref) {
   return ref.watch(databaseProvider).watchAllPayments();
+});
+
+/// Saved Beat Day setting ('AUTO', 'Monday'..'Sunday', 'Daily', 'ALL')
+final selectedBeatDayStreamProvider = StreamProvider<String>((ref) {
+  return ref
+      .watch(databaseProvider)
+      .watchMeta('selected_beat_day')
+      .map((val) => (val == null || val.isEmpty) ? 'AUTO' : val);
+});
+
+/// Map of beatId -> extra linked retailerIds pulled from beat_retailers
+final beatExtraRetailersProvider = StreamProvider<Map<String, Set<String>>>((ref) {
+  return ref.watch(databaseProvider).watchMeta('beat_extra_retailers_json').map((raw) {
+    if (raw == null || raw.isEmpty) return <String, Set<String>>{};
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map(
+        (k, v) => MapEntry(k, (v as List).map((e) => e.toString()).toSet()),
+      );
+    } catch (_) {
+      return <String, Set<String>>{};
+    }
+  });
 });
 
 final pendingSyncCountProvider = Provider<int>((ref) {

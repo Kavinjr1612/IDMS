@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
-import '../../data/local/app_database.dart';
+import '../widgets/shop_visit_card.dart';
 
 class TodaysBeatScreen extends ConsumerStatefulWidget {
   const TodaysBeatScreen({super.key});
@@ -65,9 +65,28 @@ class _TodaysBeatScreenState extends ConsumerState<TodaysBeatScreen> {
     final isOnline = ref.watch(isOnlineProvider);
     final pendingCount = ref.watch(pendingSyncCountProvider);
     final beats = ref.watch(beatsStreamProvider).valueOrNull ?? [];
-    final retailers = ref.watch(retailersStreamProvider).valueOrNull ?? [];
+    final allRetailers = ref.watch(retailersStreamProvider).valueOrNull ?? [];
+    final selectedDaySetting = ref.watch(selectedBeatDayStreamProvider).valueOrNull ?? 'AUTO';
+    final effectiveDay = resolveEffectiveBeatDay(selectedDaySetting);
+    final extraLinksByBeat = ref.watch(beatExtraRetailersProvider).valueOrNull ?? {};
     final orders = ref.watch(localOrdersStreamProvider).valueOrNull ?? [];
     final payments = ref.watch(localPaymentsStreamProvider).valueOrNull ?? [];
+
+    final matchingBeats = beats.where((b) {
+      if (selectedDaySetting == 'ALL') return true;
+      final bDay = (b.dayOfWeek ?? 'Daily').trim();
+      return bDay == effectiveDay || bDay == 'Daily';
+    }).toList();
+
+    final matchingBeatIds = matchingBeats.map((b) => b.id).toSet();
+    final extraRetailerIds = <String>{};
+    for (final bid in matchingBeatIds) {
+      extraRetailerIds.addAll(extraLinksByBeat[bid] ?? const <String>{});
+    }
+
+    final retailers = allRetailers
+        .where((r) => matchingBeatIds.contains(r.beatId) || extraRetailerIds.contains(r.id))
+        .toList();
 
     final todayStr = DateTime.now().toIso8601String().substring(0, 10);
     final todayOrdersTotal = orders
@@ -80,10 +99,16 @@ class _TodaysBeatScreenState extends ConsumerState<TodaysBeatScreen> {
     final visitedCount = retailers.where((r) => r.visitedToday).length;
     final totalShops = retailers.length;
     final progressRatio = totalShops > 0 ? visitedCount / totalShops : 0.0;
-    final activeBeat = beats.isNotEmpty ? beats.first : null;
-    final beatHeader = activeBeat != null
-        ? '${activeBeat.dayOfWeek ?? 'Today'} — ${activeBeat.name}'
-        : 'No Assigned Beat Synced';
+    final beatHeader = matchingBeats.isEmpty
+        ? (beats.isEmpty
+            ? 'No Assigned Beat Synced'
+            : 'No Beat Scheduled for $effectiveDay')
+        : matchingBeats.map((b) => '${b.dayOfWeek ?? 'Daily'} — ${b.name}').join(' • ');
+    final scheduleLabel = selectedDaySetting == 'ALL'
+        ? 'Showing: All Assigned Beats'
+        : selectedDaySetting == 'AUTO'
+            ? 'Schedule: $effectiveDay (Auto Today)'
+            : 'Schedule: $effectiveDay (Override in Profile)';
 
     final pendingRetailerIds = <String>{
       ...orders.where((o) => o.syncStatus == 'PENDING_SYNC').map((o) => o.retailerId),
@@ -290,6 +315,15 @@ class _TodaysBeatScreenState extends ConsumerState<TodaysBeatScreen> {
                                     color: IdmsColors.onSurfaceVariant,
                                   ),
                                 ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  scheduleLabel,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: IdmsColors.primary,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -407,24 +441,42 @@ class _TodaysBeatScreenState extends ConsumerState<TodaysBeatScreen> {
 
                 if (retailers.isEmpty)
                   Container(
-                    padding: const EdgeInsets.all(24),
+                    padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
                       color: IdmsColors.surfaceLowest,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: IdmsColors.outlineVariant),
                     ),
-                    child: const Text(
-                      'No shops cached offline yet. Tap Sync Now when online to pull your assigned Beat.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: IdmsColors.onSurfaceVariant),
+                    child: Column(
+                      children: [
+                        Text(
+                          beats.isEmpty
+                              ? 'No shops cached offline yet. Tap Sync Now when online to pull your assigned Beat.'
+                              : 'No shops scheduled for $effectiveDay. Switch the Beat Day in Profile settings or show all assigned beats below.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: IdmsColors.onSurfaceVariant),
+                        ),
+                        if (beats.isNotEmpty && selectedDaySetting != 'ALL') ...[
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: () =>
+                                ref.read(databaseProvider).setMeta('selected_beat_day', 'ALL'),
+                            icon: const Icon(Icons.calendar_view_week, size: 18),
+                            label: const Text('Show All Assigned Beats'),
+                          ),
+                        ],
+                      ],
                     ),
                   )
                 else
                   ...retailers.map((shop) {
                     final hasPending = pendingRetailerIds.contains(shop.id);
-                    return _ShopCard(
+                    final isExtraStop = !matchingBeatIds.contains(shop.beatId);
+                    return ShopVisitCard(
                       shop: shop,
                       hasPendingSync: hasPending,
+                      routeTag: isExtraStop ? 'Extra Route Stop' : null,
+                      isAssignedBeat: !isExtraStop,
                       onTakeOrder: () => context.push('/take-order/${shop.id}'),
                       onCollect: () => context.push('/collect/${shop.id}'),
                     );
@@ -434,164 +486,6 @@ class _TodaysBeatScreenState extends ConsumerState<TodaysBeatScreen> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _ShopCard extends StatelessWidget {
-  final CachedRetailer shop;
-  final bool hasPendingSync;
-  final VoidCallback onTakeOrder;
-  final VoidCallback onCollect;
-
-  const _ShopCard({
-    required this.shop,
-    required this.hasPendingSync,
-    required this.onTakeOrder,
-    required this.onCollect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final dueBg = shop.isOverdue ? IdmsColors.errorContainer : IdmsColors.warningContainer;
-    final dueFg = shop.isOverdue ? IdmsColors.onErrorContainer : IdmsColors.onWarningContainer;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: IdmsColors.surfaceLowest,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: IdmsColors.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      shop.shopName,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: IdmsColors.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.location_on_outlined,
-                          size: 16,
-                          color: IdmsColors.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            shop.address.isNotEmpty
-                                ? '${shop.address} • ${shop.beatName}'
-                                : shop.beatName,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: IdmsColors.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: hasPendingSync
-                      ? IdmsColors.warningContainer
-                      : IdmsColors.successContainer,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  hasPendingSync ? 'Pending Sync' : 'Synced',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: hasPendingSync
-                        ? IdmsColors.onWarningContainer
-                        : IdmsColors.onSuccessContainer,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: dueBg,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              'Due: ${formatINR(shop.currentBalance)}',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: dueFg,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 48,
-                  child: FilledButton.icon(
-                    onPressed: onTakeOrder,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: IdmsColors.primary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    icon: const Icon(Icons.shopping_cart_outlined, size: 18),
-                    label: const Text(
-                      'Take Order',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: SizedBox(
-                  height: 48,
-                  child: OutlinedButton.icon(
-                    onPressed: onCollect,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: IdmsColors.success,
-                      side: const BorderSide(color: IdmsColors.success, width: 2),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    icon: const Icon(Icons.payments_outlined, size: 18),
-                    label: const Text(
-                      'Collect',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

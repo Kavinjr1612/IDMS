@@ -43,9 +43,9 @@ class SyncService {
         await db.setMeta('territory_code', (profileRes['territory_code'] ?? 'FIELD').toString());
       }
 
-      // RLS automatically restricts beats, retailers, and invoices to the salesman's assigned beats
+      // Pull assigned beats, all active retailers (for All Shops + Today's Beat), catalog, stock & open invoices
       final results = await Future.wait([
-        supabase.from('beats').select('id, name, code, day_of_week').eq('is_active', true),
+        supabase.from('beats').select('id, name, code, day_of_week, salesman_id').eq('is_active', true),
         supabase.from('retailer_balances_view').select('*').eq('is_active', true),
         supabase.from('products').select('*, brand:brands(id, name)').eq('is_active', true),
         supabase.from('product_batches').select('product_id, qty_available_base').eq('is_active', true),
@@ -55,11 +55,27 @@ class SyncService {
             .eq('status', 'FINAL'),
       ]);
 
-      final beatsData = List<Map<String, dynamic>>.from(results[0] as List);
+      final allBeatsData = List<Map<String, dynamic>>.from(results[0] as List);
+      final beatsData = allBeatsData.where((b) => b['salesman_id'] == user.id).toList();
       final retailersData = List<Map<String, dynamic>>.from(results[1] as List);
       final productsData = List<Map<String, dynamic>>.from(results[2] as List);
       final batchesData = List<Map<String, dynamic>>.from(results[3] as List);
       final invoicesData = List<Map<String, dynamic>>.from(results[4] as List);
+
+      // Pull cross-location beat_retailers links if migration 0004/0005 is applied
+      final extraLinksByBeat = <String, List<String>>{};
+      try {
+        final linksRes = await supabase.from('beat_retailers').select('beat_id, retailer_id');
+        for (final row in List<Map<String, dynamic>>.from(linksRes as List)) {
+          final bid = row['beat_id'] as String?;
+          final rid = row['retailer_id'] as String?;
+          if (bid == null || rid == null) continue;
+          extraLinksByBeat.putIfAbsent(bid, () => []).add(rid);
+        }
+      } catch (_) {
+        // Ignore if beat_retailers table is not created yet
+      }
+      await db.setMeta('beat_extra_retailers_json', jsonEncode(extraLinksByBeat));
 
       // Aggregate available base stock per product across all active batches
       final stockByProduct = <String, int>{};

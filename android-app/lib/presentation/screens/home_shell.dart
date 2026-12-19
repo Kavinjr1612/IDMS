@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_theme.dart';
+import 'all_shops_tab.dart';
 import 'todays_beat_screen.dart';
 import 'catalog_tab.dart';
 import 'pending_sync_tab.dart';
@@ -27,6 +28,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         index: _tabIndex,
         children: const [
           TodaysBeatScreen(),
+          AllShopsTab(),
           CatalogTab(),
           PendingSyncTab(),
           ProfileTab(),
@@ -46,7 +48,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             const NavigationDestination(
               icon: Icon(Icons.route_outlined),
               selectedIcon: Icon(Icons.route, color: IdmsColors.primary),
-              label: "Today's Beat",
+              label: 'Beat',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.storefront_outlined),
+              selectedIcon: Icon(Icons.storefront, color: IdmsColors.primary),
+              label: 'Shops',
             ),
             const NavigationDestination(
               icon: Icon(Icons.inventory_2_outlined),
@@ -66,7 +73,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                 label: Text('$pendingCount'),
                 child: const Icon(Icons.cloud_upload, color: IdmsColors.primary),
               ),
-              label: 'Pending Sync',
+              label: 'Pending',
             ),
             const NavigationDestination(
               icon: Icon(Icons.person_outline),
