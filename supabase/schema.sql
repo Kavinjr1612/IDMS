@@ -251,6 +251,16 @@ CREATE TABLE IF NOT EXISTS public.retailers (
 CREATE INDEX IF NOT EXISTS idx_retailers_beat ON public.retailers(beat_id);
 CREATE INDEX IF NOT EXISTS idx_retailers_shop_name ON public.retailers(shop_name);
 
+-- Extra cross-location beat assignments (a shop stays in its primary beat AND can appear on additional beats)
+CREATE TABLE IF NOT EXISTS public.beat_retailers (
+  beat_id UUID NOT NULL REFERENCES public.beats(id) ON DELETE CASCADE,
+  retailer_id UUID NOT NULL REFERENCES public.retailers(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (beat_id, retailer_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_beat_retailers_retailer ON public.beat_retailers(retailer_id);
+
 -- Auto-derive 2-digit GST state_code from GSTIN when provided
 CREATE OR REPLACE FUNCTION public.sync_retailer_state_code()
 RETURNS TRIGGER
@@ -902,10 +912,17 @@ BEGIN
   END IF;
 
   IF v_role = 'salesman' THEN
-    IF NOT EXISTS (
-      SELECT 1 FROM public.retailers r
-      JOIN public.beats b ON b.id = r.beat_id
-      WHERE r.id = p_retailer_id AND b.salesman_id = auth.uid()
+    IF NOT (
+      EXISTS (
+        SELECT 1 FROM public.retailers r
+        JOIN public.beats b ON b.id = r.beat_id
+        WHERE r.id = p_retailer_id AND b.salesman_id = auth.uid()
+      )
+      OR EXISTS (
+        SELECT 1 FROM public.beat_retailers br
+        JOIN public.beats b ON b.id = br.beat_id
+        WHERE br.retailer_id = p_retailer_id AND b.salesman_id = auth.uid()
+      )
     ) THEN
       RAISE EXCEPTION 'Salesman can only record collections for assigned beat retailers.';
     END IF;
@@ -989,6 +1006,7 @@ DECLARE
   v_role TEXT := public.current_user_role();
   v_existing_id UUID;
   v_retailer RECORD;
+  v_matched_beat_id UUID;
   v_order_id UUID;
   v_order_no TEXT;
   v_item JSONB;
@@ -1020,8 +1038,23 @@ BEGIN
     RAISE EXCEPTION 'Retailer % not found', p_retailer_id;
   END IF;
 
-  IF v_role = 'salesman' AND v_retailer.salesman_id IS DISTINCT FROM auth.uid() THEN
-    RAISE EXCEPTION 'Cannot book order for retailer outside assigned beat.';
+  IF v_role = 'salesman' THEN
+    SELECT b.id INTO v_matched_beat_id
+      FROM public.beats b
+     WHERE b.salesman_id = auth.uid()
+       AND (
+         b.id = v_retailer.beat_id
+         OR EXISTS (
+           SELECT 1 FROM public.beat_retailers br
+           WHERE br.beat_id = b.id AND br.retailer_id = p_retailer_id
+         )
+       )
+     ORDER BY (b.id = v_retailer.beat_id) DESC
+     LIMIT 1;
+
+    IF v_matched_beat_id IS NULL THEN
+      RAISE EXCEPTION 'Cannot book order for retailer outside assigned beat.';
+    END IF;
   END IF;
 
   v_order_no := 'ORD-' || to_char(CURRENT_DATE, 'YYMMDD') || '-' || upper(substring(gen_random_uuid()::TEXT from 1 for 4));
@@ -1029,8 +1062,10 @@ BEGIN
   INSERT INTO public.sales_orders (
     order_no, client_tx_id, retailer_id, beat_id, salesman_id, order_date, notes
   ) VALUES (
-    v_order_no, p_client_tx_id, p_retailer_id, v_retailer.beat_id,
-    COALESCE(v_retailer.salesman_id, auth.uid()), p_order_date, COALESCE(p_notes, '')
+    v_order_no, p_client_tx_id, p_retailer_id,
+    COALESCE(v_matched_beat_id, v_retailer.beat_id),
+    CASE WHEN v_role = 'salesman' THEN auth.uid() ELSE COALESCE(v_retailer.salesman_id, auth.uid()) END,
+    p_order_date, COALESCE(p_notes, '')
   )
   RETURNING id INTO v_order_id;
 
@@ -1284,6 +1319,7 @@ ALTER TABLE public.product_batches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.stock_ledger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.beats ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.retailers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.beat_retailers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sales_orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sales_order_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.invoice_sequences ENABLE ROW LEVEL SECURITY;
@@ -1357,10 +1393,29 @@ CREATE POLICY retailers_select ON public.retailers FOR SELECT TO authenticated
     public.current_user_role() = 'owner'
     OR (
       public.current_user_role() = 'salesman'
-      AND EXISTS (SELECT 1 FROM public.beats b WHERE b.id = retailers.beat_id AND b.salesman_id = auth.uid())
+      AND (
+        EXISTS (SELECT 1 FROM public.beats b WHERE b.id = retailers.beat_id AND b.salesman_id = auth.uid())
+        OR EXISTS (
+          SELECT 1 FROM public.beat_retailers br
+          JOIN public.beats b ON b.id = br.beat_id
+          WHERE br.retailer_id = retailers.id AND b.salesman_id = auth.uid()
+        )
+      )
     )
   );
 CREATE POLICY retailers_write ON public.retailers FOR ALL TO authenticated
+  USING (public.current_user_role() = 'owner')
+  WITH CHECK (public.current_user_role() = 'owner');
+
+CREATE POLICY beat_retailers_select ON public.beat_retailers FOR SELECT TO authenticated
+  USING (
+    public.current_user_role() = 'owner'
+    OR (
+      public.current_user_role() = 'salesman'
+      AND EXISTS (SELECT 1 FROM public.beats b WHERE b.id = beat_retailers.beat_id AND b.salesman_id = auth.uid())
+    )
+  );
+CREATE POLICY beat_retailers_write ON public.beat_retailers FOR ALL TO authenticated
   USING (public.current_user_role() = 'owner')
   WITH CHECK (public.current_user_role() = 'owner');
 
@@ -1405,10 +1460,17 @@ CREATE POLICY invoices_select ON public.invoices FOR SELECT TO authenticated
     public.current_user_role() = 'owner'
     OR (
       public.current_user_role() = 'salesman'
-      AND EXISTS (
-        SELECT 1 FROM public.retailers r
-        JOIN public.beats b ON b.id = r.beat_id
-        WHERE r.id = invoices.retailer_id AND b.salesman_id = auth.uid()
+      AND (
+        EXISTS (
+          SELECT 1 FROM public.retailers r
+          JOIN public.beats b ON b.id = r.beat_id
+          WHERE r.id = invoices.retailer_id AND b.salesman_id = auth.uid()
+        )
+        OR EXISTS (
+          SELECT 1 FROM public.beat_retailers br
+          JOIN public.beats b ON b.id = br.beat_id
+          WHERE br.retailer_id = invoices.retailer_id AND b.salesman_id = auth.uid()
+        )
       )
     )
   );

@@ -493,7 +493,9 @@ class _ShopCard extends StatelessWidget {
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
-                            shop.address.isNotEmpty ? shop.address : shop.beatName,
+                            shop.address.isNotEmpty
+                                ? '${shop.address} • ${shop.beatName}'
+                                : shop.beatName,
                             style: const TextStyle(
                               fontSize: 14,
                               color: IdmsColors.onSurfaceVariant,
