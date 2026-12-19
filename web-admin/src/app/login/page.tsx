@@ -3,12 +3,14 @@
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { friendlyErrorMessage } from "@/lib/errors";
 
 export default function LoginPage() {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -22,7 +24,7 @@ export default function LoginPage() {
         password,
       });
       if (signInErr) {
-        setError(signInErr.message);
+        setError(friendlyErrorMessage(signInErr));
         return;
       }
       router.push("/");
@@ -80,15 +82,27 @@ export default function LoginPage() {
             <label htmlFor="password" className="font-label text-label-md text-on-surface-muted">
               Password
             </label>
-            <input
-              id="password"
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full px-gutter-md py-gutter-sm bg-surface-canvas border border-outline-subtle rounded text-body-md text-on-surface focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-            />
+            <div className="relative flex items-center">
+              <input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full pl-gutter-md pr-10 py-gutter-sm bg-surface-canvas border border-outline-subtle rounded text-body-md text-on-surface focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-2.5 text-on-surface-subtle hover:text-on-surface inline-flex items-center justify-center"
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  {showPassword ? "visibility_off" : "visibility"}
+                </span>
+              </button>
+            </div>
           </div>
 
           <button

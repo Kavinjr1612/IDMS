@@ -24,7 +24,7 @@ class _PendingSyncTabState extends ConsumerState<PendingSyncTab> {
       SnackBar(
         content: Text(
           res.error != null
-              ? 'Push error: ${res.error}'
+              ? res.error!
               : 'Uploaded ${res.ordersSynced} orders & ${res.paymentsSynced} collections.',
         ),
       ),

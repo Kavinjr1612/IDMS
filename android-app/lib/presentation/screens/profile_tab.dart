@@ -72,8 +72,8 @@ class ProfileTab extends ConsumerWidget {
                       SnackBar(
                         content: Text(
                           res.error != null
-                              ? 'Morning pull failed: ${res.error}'
-                              : 'Morning Pull Sync completed.',
+                              ? res.error!
+                              : 'Beat & product catalog updated.',
                         ),
                       ),
                     );

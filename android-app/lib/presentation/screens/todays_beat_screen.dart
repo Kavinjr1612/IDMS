@@ -55,7 +55,7 @@ class _TodaysBeatScreenState extends ConsumerState<TodaysBeatScreen> {
     setState(() => _syncing = false);
 
     final msg = res.error != null
-        ? 'Sync error: ${res.error}'
+        ? res.error!
         : 'Synced ${res.ordersSynced} orders & ${res.paymentsSynced} collections.';
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }

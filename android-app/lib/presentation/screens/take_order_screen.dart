@@ -127,13 +127,21 @@ class _TakeOrderScreenState extends ConsumerState<TakeOrderScreen> {
       );
 
       // Opportunistic push if online
+      var syncedNow = false;
       if (ref.read(isOnlineProvider)) {
-        await ref.read(syncServiceProvider).pushPendingRecords();
+        final res = await ref.read(syncServiceProvider).pushPendingRecords();
+        syncedNow = res.error == null && res.ordersSynced > 0;
       }
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Order saved offline (PENDING_SYNC).')),
+        SnackBar(
+          content: Text(
+            syncedNow
+                ? 'Order saved and synced to office!'
+                : 'Order saved offline (Pending Sync).',
+          ),
+        ),
       );
       context.pop();
     } finally {

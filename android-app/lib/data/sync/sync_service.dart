@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/utils/error_messages.dart';
 import '../local/app_database.dart';
 
 class SyncResult {
@@ -154,7 +155,7 @@ class SyncService {
 
       return const SyncResult(pullCompleted: true);
     } catch (e) {
-      return SyncResult(error: e.toString());
+      return SyncResult(error: friendlyErrorMessage(e));
     }
   }
 
@@ -217,7 +218,7 @@ class SyncService {
       return SyncResult(
         ordersSynced: ordersSynced,
         paymentsSynced: paymentsSynced,
-        error: e.toString(),
+        error: friendlyErrorMessage(e),
       );
     }
   }

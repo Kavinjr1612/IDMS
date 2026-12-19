@@ -111,13 +111,21 @@ class _RecordCollectionScreenState extends ConsumerState<RecordCollectionScreen>
         paidAmount: amt,
       );
 
+      var syncedNow = false;
       if (ref.read(isOnlineProvider)) {
-        await ref.read(syncServiceProvider).pushPendingRecords();
+        final res = await ref.read(syncServiceProvider).pushPendingRecords();
+        syncedNow = res.error == null && res.paymentsSynced > 0;
       }
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Collection saved offline. Ready to sync.')),
+        SnackBar(
+          content: Text(
+            syncedNow
+                ? 'Collection saved and synced to office!'
+                : 'Collection saved offline (Pending Sync).',
+          ),
+        ),
       );
       context.pop();
     } finally {
