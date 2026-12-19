@@ -11,6 +11,7 @@ import type {
   InventoryBatchView,
   Product,
   RetailerBalanceView,
+  SyncedOrderRow,
 } from "@/types/database";
 
 interface LineRow {
@@ -100,6 +101,8 @@ function BillingWorkspace() {
   const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [invoiceMode, setInvoiceMode] = useState<"B2B" | "B2C">("B2B");
   const [selectedRetailerId, setSelectedRetailerId] = useState("");
+  const [activeOrderId, setActiveOrderId] = useState<string | null>(orderId);
+  const [pendingOrders, setPendingOrders] = useState<SyncedOrderRow[]>([]);
   const [rows, setRows] = useState<LineRow[]>([makeEmptyRow()]);
   const [openDropdownUid, setOpenDropdownUid] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
@@ -124,15 +127,27 @@ function BillingWorkspace() {
   >([]);
 
   const loadRecentInvoices = useCallback(async () => {
-    const { data } = await supabase
-      .from("invoices")
-      .select(
-        "id, invoice_no, invoice_date, retailer_id, invoice_type, supply_type, subtotal_amount, discount_amount, total_gst_amount, round_off, grand_total, status, notes, retailer:retailers(shop_name, gstin)"
-      )
-      .order("created_at", { ascending: false })
-      .limit(20);
+    const [invRes, ordRes] = await Promise.all([
+      supabase
+        .from("invoices")
+        .select(
+          "id, invoice_no, invoice_date, retailer_id, invoice_type, supply_type, subtotal_amount, discount_amount, total_gst_amount, round_off, grand_total, status, notes, retailer:retailers(shop_name, gstin)"
+        )
+        .order("created_at", { ascending: false })
+        .limit(20),
+      supabase
+        .from("sales_orders")
+        .select(
+          "id, order_no, order_date, status, subtotal_amount, notes, retailer_id, items:sales_order_items(id, product_id, uom_used, qty, free_qty, unit_rate, discount_percent)"
+        )
+        .eq("status", "SUBMITTED")
+        .order("created_at", { ascending: false }),
+    ]);
     setRecentInvoices(
-      (data as unknown as typeof recentInvoices | null) ?? []
+      (invRes.data as unknown as typeof recentInvoices | null) ?? []
+    );
+    setPendingOrders(
+      (ordRes.data as unknown as SyncedOrderRow[] | null) ?? []
     );
   }, [supabase]);
 
@@ -152,6 +167,7 @@ function BillingWorkspace() {
       setInvoiceNo(data.nextInvoiceNo);
 
       if (data.prefillOrder) {
+        setActiveOrderId(data.prefillOrder.id);
         setSelectedRetailerId(data.prefillOrder.retailer_id);
         const r = data.retailers.find((x) => x.id === data.prefillOrder?.retailer_id);
         if (r) setInvoiceMode(r.gstin && r.gstin.length === 15 ? "B2B" : "B2C");
@@ -174,6 +190,7 @@ function BillingWorkspace() {
         });
         setRows(mappedRows.length > 0 ? mappedRows : [makeEmptyRow()]);
       } else if (data.retailers.length > 0) {
+        setActiveOrderId(null);
         const first = data.retailers[0];
         setSelectedRetailerId(first.id);
         setInvoiceMode(first.gstin && first.gstin.length === 15 ? "B2B" : "B2C");
@@ -365,7 +382,7 @@ function BillingWorkspace() {
           p_retailer_id: selectedRetailerId,
           p_invoice_date: invoiceDate,
           p_invoice_type: invoiceMode,
-          p_sales_order_id: orderId || null,
+          p_sales_order_id: activeOrderId || null,
           p_status: status,
           p_notes: notes,
           p_items: validItems,
@@ -430,11 +447,14 @@ function BillingWorkspace() {
           setTimeout(() => window.print(), 200);
         }
 
-        // Refresh next invoice number & batches after commit
+        // Refresh next invoice number & batches after commit, and reset draft form for next shop/bill
         const refreshed = await fetchBillingBootstrap(null);
         setInvoiceNo(refreshed.nextInvoiceNo);
         setBatches(refreshed.batches);
         setRetailers(refreshed.retailers);
+        setRows([makeEmptyRow()]);
+        setNotes("");
+        setActiveOrderId(null);
         await loadRecentInvoices();
         if (orderId) {
           router.replace("/billing");
@@ -450,6 +470,7 @@ function BillingWorkspace() {
       supabase,
       invoiceDate,
       invoiceMode,
+      activeOrderId,
       orderId,
       notes,
       invoiceNo,
@@ -729,6 +750,15 @@ function BillingWorkspace() {
                     setSelectedRetailerId(id);
                     const r = retailers.find((x) => x.id === id);
                     if (r) setInvoiceMode(r.gstin && r.gstin.length === 15 ? "B2B" : "B2C");
+                    // Clear previous shop's pre-filled items & order link so orders never bleed across shops
+                    setActiveOrderId(null);
+                    setRows([makeEmptyRow()]);
+                    setNotes("");
+                    setErrorMsg(null);
+                    setSuccessMsg(null);
+                    if (orderId) {
+                      router.replace("/billing");
+                    }
                   }}
                   className="w-full pl-9 pr-8 py-gutter-sm bg-surface-canvas border border-outline-subtle rounded text-title-sm font-title text-on-surface focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
                 >
@@ -781,6 +811,61 @@ function BillingWorkspace() {
             </div>
           )}
         </section>
+
+        {/* Pending Field Orders Banner for the Currently Selected Shop */}
+        {(() => {
+          const shopOrders = pendingOrders.filter((o) => o.retailer_id === selectedRetailerId);
+          if (shopOrders.length === 0 || activeOrderId) return null;
+          return (
+            <section
+              aria-label="Pending field orders for selected shop"
+              className="bg-primary-container/50 border border-primary/30 rounded-md px-gutter-lg py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md"
+            >
+              <div className="flex items-center gap-gutter-sm">
+                <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
+                  move_to_inbox
+                </span>
+                <span className="font-body text-body-sm text-on-surface">
+                  <strong>{selectedRetailer?.shop_name}</strong> has{" "}
+                  <strong>{shopOrders.length}</strong> pending incoming field{" "}
+                  {shopOrders.length === 1 ? "order" : "orders"}:
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-gutter-sm">
+                {shopOrders.map((ord) => (
+                  <button
+                    key={ord.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveOrderId(ord.id);
+                      setNotes(`Converted from ${ord.order_no}`);
+                      const mappedRows: LineRow[] = (ord.items ?? []).map((it) => {
+                        const p = products.find((pr) => pr.id === it.product_id);
+                        return {
+                          uid: it.id || Math.random().toString(36).slice(2, 10),
+                          productId: it.product_id,
+                          query: p?.name ?? "",
+                          hsnCode: p?.hsn_code ?? "",
+                          uomUsed: it.uom_used,
+                          qty: Number(it.qty || 1),
+                          freeQty: Number(it.free_qty || 0),
+                          rate: Number(it.unit_rate || p?.selling_rate || 0),
+                          discountPercent: Number(it.discount_percent || 0),
+                          gstPercent: Number(p?.gst_percent ?? 18),
+                        };
+                      });
+                      setRows(mappedRows.length > 0 ? mappedRows : [makeEmptyRow()]);
+                    }}
+                    className="inline-flex items-center gap-gutter-xs bg-primary hover:bg-primary-hover text-on-primary px-gutter-md py-gutter-xs rounded font-label text-label-sm transition-colors duration-state-change"
+                  >
+                    <span>Load {ord.order_no}</span>
+                    <span className="opacity-85 tabular-nums">({formatINR(ord.subtotal_amount, 0)})</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* 3. Main Line-Item Data Grid */}
         <section
