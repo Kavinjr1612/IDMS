@@ -22,6 +22,7 @@ export default function ReportsPage() {
   const supabase = useMemo(() => createClient(), []);
   const [rows, setRows] = useState<HsnRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
   const [ownerProfit, setOwnerProfit] = useState<{ revenue: number; profit: number } | null>(null);
 
   useEffect(() => {
@@ -47,6 +48,23 @@ export default function ReportsPage() {
     };
   }, [supabase]);
 
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(
+      (r) =>
+        r.hsn_code.toLowerCase().includes(q) ||
+        r.tax_month.toLowerCase().includes(q) ||
+        String(r.gst_percent).includes(q)
+    );
+  }, [rows, searchQuery]);
+
+  function escapeCsvCell(val: string | number): string {
+    const str = String(val ?? "");
+    const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+    return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  }
+
   function exportCsv() {
     const header = [
       "Month",
@@ -62,7 +80,7 @@ export default function ReportsPage() {
     ];
     const lines = [
       header.join(","),
-      ...rows.map((r) =>
+      ...filteredRows.map((r) =>
         [
           r.tax_month,
           r.hsn_code,
@@ -74,7 +92,9 @@ export default function ReportsPage() {
           r.sgst_amount,
           r.igst_amount,
           r.gst_percent,
-        ].join(",")
+        ]
+          .map(escapeCsvCell)
+          .join(",")
       ),
     ];
     const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
@@ -87,7 +107,11 @@ export default function ReportsPage() {
   }
 
   return (
-    <AppLayout>
+    <AppLayout
+      searchQuery={searchQuery}
+      onSearchChange={setSearchQuery}
+      searchPlaceholder="Filter HSN Code, Month, or GST %..."
+    >
       <main className="flex-1 p-gutter-xl max-w-[1440px] w-full mx-auto flex flex-col gap-gutter-lg">
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
           <div>
@@ -159,14 +183,14 @@ export default function ReportsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-subtle">
-                {rows.length === 0 ? (
+                {filteredRows.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="px-gutter-md py-gutter-xl text-center text-body-sm">
                       {loading ? "Loading GSTR-1 summary..." : "No finalized GST invoices yet."}
                     </td>
                   </tr>
                 ) : (
-                  rows.map((r, i) => (
+                  filteredRows.map((r, i) => (
                     <tr key={`${r.tax_month}-${r.hsn_code}-${i}`} className="hover:bg-surface-canvas">
                       <td className="px-gutter-md py-gutter-sm text-body-sm">{r.tax_month}</td>
                       <td className="px-gutter-md py-gutter-sm font-mono text-mono-sm">

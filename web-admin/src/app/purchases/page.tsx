@@ -25,6 +25,7 @@ export default function PurchasesPage() {
   const supabase = useMemo(() => createClient(), []);
   const [rows, setRows] = useState<PurchaseLedgerRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -52,8 +53,23 @@ export default function PurchasesPage() {
     };
   }, [supabase]);
 
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(
+      (r) =>
+        r.reference_no.toLowerCase().includes(q) ||
+        (r.product?.name ?? "").toLowerCase().includes(q) ||
+        (r.batch?.batch_no ?? "").toLowerCase().includes(q)
+    );
+  }, [rows, searchQuery]);
+
   return (
-    <AppLayout>
+    <AppLayout
+      searchQuery={searchQuery}
+      onSearchChange={setSearchQuery}
+      searchPlaceholder="Search Purchase Ref, Product, or Batch..."
+    >
       <main className="flex-1 p-gutter-xl max-w-[1440px] w-full mx-auto flex flex-col gap-gutter-lg">
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
           <div>
@@ -95,7 +111,7 @@ export default function PurchasesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-subtle">
-                {rows.length === 0 ? (
+                {filteredRows.length === 0 ? (
                   <tr>
                     <td
                       colSpan={5}
@@ -105,7 +121,7 @@ export default function PurchasesPage() {
                     </td>
                   </tr>
                 ) : (
-                  rows.map((r) => (
+                  filteredRows.map((r) => (
                     <tr key={r.id} className="hover:bg-surface-canvas">
                       <td className="px-gutter-lg py-gutter-md font-mono text-mono-sm text-primary">
                         {r.reference_no}

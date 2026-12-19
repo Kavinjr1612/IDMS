@@ -58,7 +58,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <AppLayout>
+    <AppLayout hideSearch>
       <main className="flex-1 p-gutter-xl max-w-3xl w-full mx-auto flex flex-col gap-gutter-lg">
         <div>
           <h1 className="font-headline text-headline-lg text-on-surface">

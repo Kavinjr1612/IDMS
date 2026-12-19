@@ -27,6 +27,7 @@ export default function InventoryPage() {
 
   // Modals
   const [showProductModal, setShowProductModal] = useState(false);
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [showInwardModal, setShowInwardModal] = useState(false);
   const [formMsg, setFormMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -87,6 +88,49 @@ export default function InventoryPage() {
     setLedgerLoading(false);
   }
 
+  function openCreateProductModal() {
+    setFormMsg(null);
+    setEditingProductId(null);
+    setPBrandName("");
+    setPSkuCode("");
+    setPName("");
+    setPHsn("");
+    setPGst(18);
+    setPMrp(0);
+    setPSellingRate(0);
+    setPPurchaseRate(0);
+    setPTrackExpiry(true);
+    setShowProductModal(true);
+  }
+
+  async function openEditProductModal(productId: string) {
+    const prod = products.find((p) => p.id === productId);
+    if (!prod) return;
+    setFormMsg(null);
+    setEditingProductId(prod.id);
+    setPBrandId(prod.brand_id);
+    setPBrandName("");
+    setPSkuCode(prod.sku_code ?? "");
+    setPName(prod.name);
+    setPHsn(prod.hsn_code);
+    setPGst(Number(prod.gst_percent));
+    setPMrp(Number(prod.mrp));
+    setPSellingRate(Number(prod.selling_rate));
+    setPTrackExpiry(prod.track_expiry);
+    setPPurchaseRate(0);
+    if (isOwner) {
+      const { data: costRow } = await supabase
+        .from("product_costs")
+        .select("purchase_rate")
+        .eq("product_id", prod.id)
+        .maybeSingle();
+      if (costRow?.purchase_rate !== undefined) {
+        setPPurchaseRate(Number(costRow.purchase_rate));
+      }
+    }
+    setShowProductModal(true);
+  }
+
   async function handleCreateProduct(e: React.FormEvent) {
     e.preventDefault();
     setSubmitting(true);
@@ -104,39 +148,66 @@ export default function InventoryPage() {
       }
       if (!targetBrandId) throw new Error("Select or enter a brand name.");
 
-      const { data: createdProd, error: pErr } = await supabase
-        .from("products")
-        .insert({
-          brand_id: targetBrandId,
-          sku_code: pSkuCode.trim() || null,
-          name: pName.trim(),
-          hsn_code: pHsn.trim(),
-          gst_percent: pGst,
-          mrp: pMrp,
-          selling_rate: pSellingRate,
-          primary_uom: "Item",
-          secondary_uom: "Item",
-          conversion_factor: 1,
-          track_expiry: pTrackExpiry,
-        })
-        .select("id")
-        .single();
-      if (pErr) throw pErr;
+      let savedProductId = editingProductId;
+      if (editingProductId) {
+        const { error: updErr } = await supabase
+          .from("products")
+          .update({
+            brand_id: targetBrandId,
+            sku_code: pSkuCode.trim() || null,
+            name: pName.trim(),
+            hsn_code: pHsn.trim(),
+            gst_percent: pGst,
+            mrp: pMrp,
+            selling_rate: pSellingRate,
+            track_expiry: pTrackExpiry,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", editingProductId);
+        if (updErr) throw updErr;
+      } else {
+        const { data: createdProd, error: pErr } = await supabase
+          .from("products")
+          .insert({
+            brand_id: targetBrandId,
+            sku_code: pSkuCode.trim() || null,
+            name: pName.trim(),
+            hsn_code: pHsn.trim(),
+            gst_percent: pGst,
+            mrp: pMrp,
+            selling_rate: pSellingRate,
+            primary_uom: "Item",
+            secondary_uom: "Item",
+            conversion_factor: 1,
+            track_expiry: pTrackExpiry,
+          })
+          .select("id")
+          .single();
+        if (pErr) throw pErr;
+        savedProductId = createdProd.id;
+      }
 
-      if (isOwner && pPurchaseRate > 0) {
-        await supabase.from("product_costs").upsert({
-          product_id: createdProd.id,
+      if (isOwner && savedProductId && pPurchaseRate >= 0) {
+        const { error: costErr } = await supabase.from("product_costs").upsert({
+          product_id: savedProductId,
           purchase_rate: pPurchaseRate,
+          updated_at: new Date().toISOString(),
         });
+        if (costErr) throw costErr;
       }
 
       setShowProductModal(false);
+      setEditingProductId(null);
       setPName("");
       setPSkuCode("");
       setPBrandName("");
+      setPHsn("");
+      setPMrp(0);
+      setPSellingRate(0);
+      setPPurchaseRate(0);
       await loadAll();
     } catch (err) {
-      setFormMsg(err instanceof Error ? err.message : "Failed to add product");
+      setFormMsg(err instanceof Error ? err.message : "Failed to save product");
     } finally {
       setSubmitting(false);
     }
@@ -222,10 +293,7 @@ export default function InventoryPage() {
             <div className="flex flex-wrap items-center gap-gutter-sm">
               <button
                 type="button"
-                onClick={() => {
-                  setFormMsg(null);
-                  setShowProductModal(true);
-                }}
+                onClick={openCreateProductModal}
                 className="inline-flex items-center justify-center gap-gutter-xs bg-surface hover:bg-surface-subtle text-on-surface border border-outline-subtle px-gutter-md py-gutter-sm rounded transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <span className="font-label text-label-md">+ Add Product</span>
@@ -438,13 +506,22 @@ export default function InventoryPage() {
                             </span>
                           </td>
                           <td className="px-gutter-md py-gutter-md text-right">
-                            <button
-                              type="button"
-                              onClick={() => openLedger(b)}
-                              className="text-primary hover:text-primary-hover font-label text-label-sm"
-                            >
-                              View Ledger
-                            </button>
+                            <div className="inline-flex items-center gap-gutter-sm">
+                              <button
+                                type="button"
+                                onClick={() => openEditProductModal(b.product_id)}
+                                className="text-on-surface-muted hover:text-on-surface font-label text-label-sm"
+                              >
+                                Edit SKU
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openLedger(b)}
+                                className="text-primary hover:text-primary-hover font-label text-label-sm"
+                              >
+                                View Ledger
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -574,7 +651,9 @@ export default function InventoryPage() {
         <div className="fixed inset-0 z-50 bg-sidebar/50 flex items-center justify-center p-gutter-lg">
           <div className="bg-surface border border-outline-subtle rounded-md shadow-xl w-full max-w-lg p-gutter-xl flex flex-col gap-gutter-md max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h2 className="font-headline text-headline-md text-on-surface">Add Product SKU</h2>
+              <h2 className="font-headline text-headline-md text-on-surface">
+                {editingProductId ? "Edit Product SKU" : "Add Product SKU"}
+              </h2>
               <button
                 type="button"
                 onClick={() => setShowProductModal(false)}

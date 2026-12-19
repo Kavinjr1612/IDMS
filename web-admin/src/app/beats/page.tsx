@@ -44,6 +44,7 @@ export default function BeatsPage() {
   const [retailers, setRetailers] = useState<RetailerLite[]>([]);
   const [callerId, setCallerId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
   const [bannerMsg, setBannerMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   // Create Beat form
@@ -388,8 +389,37 @@ export default function BeatsPage() {
     });
   }, [shopsBeat, retailers, retailerSearch, beatNameById]);
 
+  const filteredBeats = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return beats;
+    return beats.filter(
+      (b) =>
+        b.name.toLowerCase().includes(q) ||
+        (b.code ?? "").toLowerCase().includes(q) ||
+        (b.day_of_week ?? "").toLowerCase().includes(q) ||
+        (b.salesman?.full_name ?? "").toLowerCase().includes(q)
+    );
+  }, [beats, searchQuery]);
+
+  const filteredStaff = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return staff;
+    return staff.filter(
+      (u) =>
+        u.full_name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        u.role.toLowerCase().includes(q) ||
+        (u.territory_code ?? "").toLowerCase().includes(q) ||
+        (u.phone ?? "").toLowerCase().includes(q)
+    );
+  }, [staff, searchQuery]);
+
   return (
-    <AppLayout>
+    <AppLayout
+      searchQuery={searchQuery}
+      onSearchChange={setSearchQuery}
+      searchPlaceholder="Search Beat, Salesman, Email, or Code..."
+    >
       <main className="flex-1 p-gutter-xl max-w-[1440px] w-full mx-auto flex flex-col gap-gutter-lg">
         <div>
           <h1 className="font-headline text-headline-lg text-on-surface">
@@ -514,14 +544,14 @@ export default function BeatsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-subtle">
-                {beats.length === 0 ? (
+                {filteredBeats.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-gutter-lg py-gutter-xl text-center text-body-sm">
-                      {loading ? "Loading beats..." : "No beats created yet."}
+                      {loading ? "Loading beats..." : "No matching beats found."}
                     </td>
                   </tr>
                 ) : (
-                  beats.map((b) => {
+                  filteredBeats.map((b) => {
                     const count = (shopsByBeat.get(b.id) ?? []).length;
                     return (
                       <tr key={b.id} className="hover:bg-surface-canvas">
@@ -628,14 +658,14 @@ export default function BeatsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-subtle">
-                {staff.length === 0 ? (
+                {filteredStaff.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-gutter-lg py-gutter-xl text-center text-body-sm">
-                      {loading ? "Loading users..." : "No users found."}
+                      {loading ? "Loading users..." : "No matching users found."}
                     </td>
                   </tr>
                 ) : (
-                  staff.map((u) => {
+                  filteredStaff.map((u) => {
                     const isSelf = callerId === u.id;
                     return (
                       <tr key={u.id} className="hover:bg-surface-canvas">

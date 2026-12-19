@@ -47,6 +47,25 @@ export default function IncomingOrdersPage() {
     };
   }, [supabase, statusFilter]);
 
+  async function handleCancelOrder(order: SyncedOrderRow) {
+    if (!window.confirm(`Cancel order ${order.order_no} for ${order.retailer?.shop_name ?? "this shop"}?`)) {
+      return;
+    }
+    const { error } = await supabase
+      .from("sales_orders")
+      .update({ status: "CANCELLED" })
+      .eq("id", order.id);
+    if (error) {
+      alert(error.message);
+      return;
+    }
+    setOrders((prev) =>
+      statusFilter === "SUBMITTED"
+        ? prev.filter((o) => o.id !== order.id)
+        : prev.map((o) => (o.id === order.id ? { ...o, status: "CANCELLED" } : o))
+    );
+  }
+
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return orders;
@@ -170,21 +189,38 @@ export default function IncomingOrdersPage() {
                           className={`inline-flex px-gutter-sm py-0.5 rounded-full font-label text-label-sm ${
                             o.status === "SUBMITTED"
                               ? "bg-warning-container text-on-warning-container"
-                              : "bg-success-container text-on-success-container"
+                              : o.status === "CANCELLED"
+                                ? "bg-danger-container text-on-danger-container"
+                                : "bg-success-container text-on-success-container"
                           }`}
                         >
-                          {o.status === "SUBMITTED" ? "Pending Bill" : "Billed"}
+                          {o.status === "SUBMITTED"
+                            ? "Pending Bill"
+                            : o.status === "CANCELLED"
+                              ? "Cancelled"
+                              : "Billed"}
                         </span>
                       </td>
                       <td className="px-gutter-lg py-gutter-md text-right">
                         {o.status === "SUBMITTED" ? (
-                          <button
-                            type="button"
-                            onClick={() => router.push(`/billing?orderId=${o.id}`)}
-                            className="bg-primary hover:bg-primary-hover text-on-primary px-gutter-md py-gutter-xs rounded font-label text-label-md"
-                          >
-                            Convert to GST Bill
-                          </button>
+                          <div className="inline-flex items-center gap-gutter-sm">
+                            <button
+                              type="button"
+                              onClick={() => handleCancelOrder(o)}
+                              className="px-gutter-sm py-gutter-xs rounded border border-danger/30 text-danger hover:bg-danger-container font-label text-label-sm"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => router.push(`/billing?orderId=${o.id}`)}
+                              className="bg-primary hover:bg-primary-hover text-on-primary px-gutter-md py-gutter-xs rounded font-label text-label-md"
+                            >
+                              Convert to GST Bill
+                            </button>
+                          </div>
+                        ) : o.status === "CANCELLED" ? (
+                          <span className="font-label text-label-sm text-danger">Cancelled</span>
                         ) : (
                           <span className="font-label text-label-sm text-on-success-container">
                             GST Bill Ready

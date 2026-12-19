@@ -32,6 +32,7 @@ export interface AppLayoutProps {
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
   searchPlaceholder?: string;
+  hideSearch?: boolean;
 }
 
 export function AppLayout({
@@ -39,6 +40,7 @@ export function AppLayout({
   searchQuery,
   onSearchChange,
   searchPlaceholder = "Search SKU, Invoice, or Shop...",
+  hideSearch = false,
 }: AppLayoutProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -242,27 +244,31 @@ export function AppLayout({
         {/* Top Header Bar */}
         <header className="sticky top-0 z-20 h-16 bg-surface border-b border-outline-subtle px-gutter-xl flex items-center justify-between gap-gutter-lg print:hidden">
           {/* Global Search */}
-          <form
-            role="search"
-            className="relative flex items-center w-full max-w-md"
-            onSubmit={(e) => e.preventDefault()}
-          >
-            <span
-              className="material-symbols-outlined text-[18px] text-on-surface-subtle absolute left-3 pointer-events-none"
-              aria-hidden="true"
+          {!hideSearch ? (
+            <form
+              role="search"
+              className="relative flex items-center w-full max-w-md"
+              onSubmit={(e) => e.preventDefault()}
             >
-              search
-            </span>
-            <input
-              id="global-search"
-              type="search"
-              value={effectiveSearch}
-              onChange={(e) => handleSearchInput(e.target.value)}
-              aria-label={searchPlaceholder}
-              placeholder={searchPlaceholder}
-              className="w-full pl-9 pr-gutter-lg py-gutter-sm bg-surface-canvas border border-outline-subtle rounded text-body-md text-on-surface placeholder:text-on-surface-subtle focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-colors duration-state-change"
-            />
-          </form>
+              <span
+                className="material-symbols-outlined text-[18px] text-on-surface-subtle absolute left-3 pointer-events-none"
+                aria-hidden="true"
+              >
+                search
+              </span>
+              <input
+                id="global-search"
+                type="search"
+                value={effectiveSearch}
+                onChange={(e) => handleSearchInput(e.target.value)}
+                aria-label={searchPlaceholder}
+                placeholder={searchPlaceholder}
+                className="w-full pl-9 pr-gutter-lg py-gutter-sm bg-surface-canvas border border-outline-subtle rounded text-body-md text-on-surface placeholder:text-on-surface-subtle focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-colors duration-state-change"
+              />
+            </form>
+          ) : (
+            <div />
+          )}
 
           {/* Right Header Actions: Download Backup & Profile */}
           <div className="flex items-center gap-gutter-md shrink-0">

@@ -25,6 +25,7 @@ export default function RetailersPage() {
 
   // Modals & Ledger
   const [showAddShop, setShowAddShop] = useState(false);
+  const [editingRetailerId, setEditingRetailerId] = useState<string | null>(null);
   const [payRetailer, setPayRetailer] = useState<RetailerBalanceView | null>(null);
   const [ledgerRetailer, setLedgerRetailer] = useState<RetailerBalanceView | null>(null);
   const [ledgerInvoices, setLedgerInvoices] = useState<
@@ -67,13 +68,41 @@ export default function RetailersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  function openCreateShopModal() {
+    setFormMsg(null);
+    setEditingRetailerId(null);
+    setSName("");
+    setSOwner("");
+    setSPhone("");
+    setSAddress("");
+    setSGstin("");
+    setSCreditLimit(25000);
+    setSCreditDays(14);
+    if (beats.length > 0 && !sBeatId) setSBeatId(beats[0].id);
+    setShowAddShop(true);
+  }
+
+  function openEditShopModal(r: RetailerBalanceView) {
+    setFormMsg(null);
+    setEditingRetailerId(r.id);
+    setSBeatId(r.beat_id);
+    setSName(r.shop_name);
+    setSOwner(r.owner_name || "");
+    setSPhone(r.phone || "");
+    setSAddress(r.address || "");
+    setSGstin(r.gstin || "");
+    setSCreditLimit(Number(r.credit_limit || 0));
+    setSCreditDays(Number(r.credit_days || 14));
+    setShowAddShop(true);
+  }
+
   async function handleAddShop(e: React.FormEvent) {
     e.preventDefault();
     setSubmitting(true);
     setFormMsg(null);
     try {
       if (!sBeatId) throw new Error("Create or select a Beat first under Beats & Salesmen.");
-      const { error } = await supabase.from("retailers").insert({
+      const payload = {
         beat_id: sBeatId,
         shop_name: sName.trim(),
         owner_name: sOwner.trim(),
@@ -82,16 +111,27 @@ export default function RetailersPage() {
         gstin: sGstin.trim().toUpperCase(),
         credit_limit: sCreditLimit,
         credit_days: sCreditDays,
-      });
-      if (error) throw error;
+      };
+      if (editingRetailerId) {
+        const { error } = await supabase
+          .from("retailers")
+          .update({ ...payload, updated_at: new Date().toISOString() })
+          .eq("id", editingRetailerId);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("retailers").insert(payload);
+        if (error) throw error;
+      }
       setShowAddShop(false);
+      setEditingRetailerId(null);
       setSName("");
       setSOwner("");
       setSPhone("");
+      setSAddress("");
       setSGstin("");
       await loadAll();
     } catch (err) {
-      setFormMsg(err instanceof Error ? err.message : "Failed to create shop");
+      setFormMsg(err instanceof Error ? err.message : "Failed to save shop");
     } finally {
       setSubmitting(false);
     }
@@ -348,10 +388,7 @@ export default function RetailersPage() {
 
           <button
             type="button"
-            onClick={() => {
-              setFormMsg(null);
-              setShowAddShop(true);
-            }}
+            onClick={openCreateShopModal}
             className="inline-flex items-center justify-center gap-gutter-xs bg-primary hover:bg-primary-hover text-on-primary px-gutter-md py-gutter-sm rounded transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0"
           >
             <span className="font-label text-label-md">+ Add Shop</span>
@@ -486,6 +523,13 @@ export default function RetailersPage() {
                               className="inline-flex items-center px-gutter-sm py-gutter-xs rounded bg-success text-on-primary hover:bg-success-container hover:text-on-success-container transition-colors duration-state-change"
                             >
                               <span className="font-label text-label-sm">Record Payment</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditShopModal(r)}
+                              className="inline-flex items-center px-gutter-sm py-gutter-xs rounded border border-outline-subtle text-on-surface hover:bg-surface-subtle transition-colors duration-state-change"
+                            >
+                              <span className="font-label text-label-sm">Edit</span>
                             </button>
                             <button
                               type="button"
@@ -656,7 +700,9 @@ export default function RetailersPage() {
         <div className="fixed inset-0 z-50 bg-sidebar/50 flex items-center justify-center p-gutter-lg">
           <div className="bg-surface border border-outline-subtle rounded-md shadow-xl w-full max-w-md p-gutter-xl flex flex-col gap-gutter-md">
             <div className="flex items-center justify-between">
-              <h2 className="font-headline text-headline-md text-on-surface">Add Retailer Shop</h2>
+              <h2 className="font-headline text-headline-md text-on-surface">
+                {editingRetailerId ? "Edit Retailer Shop" : "Add Retailer Shop"}
+              </h2>
               <button
                 type="button"
                 onClick={() => setShowAddShop(false)}

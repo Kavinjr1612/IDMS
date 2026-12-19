@@ -509,6 +509,52 @@ function BillingWorkspace() {
     setTimeout(() => window.print(), 200);
   }
 
+  async function handleFinalizeDraft(inv: (typeof recentInvoices)[number]) {
+    if (saving) return;
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setSaving(true);
+    try {
+      const { data, error } = await supabase.rpc("finalize_draft_invoice", {
+        p_invoice_id: inv.id,
+      });
+      if (error) {
+        setErrorMsg(error.message);
+        return;
+      }
+      const fin = Array.isArray(data) ? data[0] : data;
+      const finNo = fin?.invoice_no ?? inv.invoice_no;
+      setSuccessMsg(`Finalized draft into official GST Invoice ${finNo} with FEFO stock deduction.`);
+      await loadRecentInvoices();
+      await handleReprintInvoice({ ...inv, invoice_no: finNo, status: "FINAL" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteDraft(inv: (typeof recentInvoices)[number]) {
+    if (saving) return;
+    if (!window.confirm(`Delete draft ${inv.invoice_no}? Any linked field order will return to Pending.`)) {
+      return;
+    }
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc("delete_draft_invoice", {
+        p_invoice_id: inv.id,
+      });
+      if (error) {
+        setErrorMsg(error.message);
+        return;
+      }
+      setSuccessMsg(`Deleted draft ${inv.invoice_no}.`);
+      await loadRecentInvoices();
+    } finally {
+      setSaving(false);
+    }
+  }
+
   // Global keyboard shortcuts: Enter (inside table) adds row; Ctrl+S saves final invoice
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -569,7 +615,7 @@ function BillingWorkspace() {
   };
 
   return (
-    <AppLayout searchPlaceholder="Search SKU, Batch, or Shop...">
+    <AppLayout hideSearch>
       <main className="flex-1 p-gutter-xl max-w-[1440px] w-full mx-auto flex flex-col gap-gutter-lg print:hidden">
         {/* 1. Invoice Top Bar */}
         <section
@@ -1355,16 +1401,38 @@ function BillingWorkspace() {
                         </span>
                       </td>
                       <td className="px-gutter-md py-gutter-sm text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleReprintInvoice(inv)}
-                          className="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-outline-subtle hover:bg-surface-subtle font-label text-label-sm text-primary"
-                        >
-                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                            print
-                          </span>
-                          <span>Print A4/A5</span>
-                        </button>
+                        <div className="inline-flex items-center gap-gutter-xs">
+                          {inv.status === "DRAFT" && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => handleFinalizeDraft(inv)}
+                                className="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded bg-primary hover:bg-primary-hover text-on-primary font-label text-label-sm disabled:opacity-60"
+                              >
+                                Finalize &amp; Print
+                              </button>
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => handleDeleteDraft(inv)}
+                                className="inline-flex items-center px-gutter-sm py-gutter-xs rounded border border-danger/30 text-danger hover:bg-danger-container font-label text-label-sm disabled:opacity-60"
+                              >
+                                Delete
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleReprintInvoice(inv)}
+                            className="inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded border border-outline-subtle hover:bg-surface-subtle font-label text-label-sm text-primary"
+                          >
+                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                              print
+                            </span>
+                            <span>Print A4/A5</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
