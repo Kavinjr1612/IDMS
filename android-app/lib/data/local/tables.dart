@@ -74,7 +74,8 @@ class LocalOrders extends Table {
   TextColumn get orderDate => text()();
   RealColumn get estimatedTotal => real()();
   TextColumn get notes => text().withDefault(const Constant(''))();
-  TextColumn get syncStatus => text().withDefault(const Constant('PENDING_SYNC'))(); // PENDING_SYNC | SYNCED
+  TextColumn get syncStatus => text().withDefault(const Constant('PENDING_SYNC'))(); // PENDING_SYNC | SYNCED | FAILED
+  TextColumn get lastError => text().nullable()();
   TextColumn get serverOrderId => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get syncedAt => dateTime().nullable()();
@@ -105,7 +106,8 @@ class LocalPayments extends Table {
   RealColumn get amount => real()();
   TextColumn get referenceNo => text().withDefault(const Constant(''))();
   TextColumn get linkedInvoiceIdsJson => text().withDefault(const Constant('[]'))();
-  TextColumn get syncStatus => text().withDefault(const Constant('PENDING_SYNC'))(); // PENDING_SYNC | SYNCED
+  TextColumn get syncStatus => text().withDefault(const Constant('PENDING_SYNC'))(); // PENDING_SYNC | SYNCED | FAILED
+  TextColumn get lastError => text().nullable()();
   TextColumn get serverPaymentId => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get syncedAt => dateTime().nullable()();

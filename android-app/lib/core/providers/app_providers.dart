@@ -97,6 +97,14 @@ final pendingSyncCountProvider = Provider<int>((ref) {
   return pOrders + pPayments;
 });
 
+final failedSyncCountProvider = Provider<int>((ref) {
+  final orders = ref.watch(localOrdersStreamProvider).valueOrNull ?? [];
+  final payments = ref.watch(localPaymentsStreamProvider).valueOrNull ?? [];
+  final fOrders = orders.where((o) => o.syncStatus == 'FAILED').length;
+  final fPayments = payments.where((p) => p.syncStatus == 'FAILED').length;
+  return fOrders + fPayments;
+});
+
 final serverUnverifiedPaymentsProvider = StreamProvider<Map<String, double>>((ref) {
   return ref.watch(databaseProvider).watchMeta('unverified_payments_json').map((raw) {
     if (raw == null || raw.isEmpty) return <String, double>{};

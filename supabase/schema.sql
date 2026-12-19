@@ -48,26 +48,19 @@ AS $$
   SELECT role FROM public.profiles WHERE id = auth.uid() AND is_active = TRUE;
 $$;
 
--- Trigger to auto-create profile when a new auth user is added (defaults to salesman if metadata missing)
+-- Trigger to auto-create profile when a new auth user is added (always defaults strictly to salesman)
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
-DECLARE
-  v_role TEXT;
 BEGIN
-  v_role := COALESCE(NEW.raw_user_meta_data->>'role', 'salesman');
-  IF v_role NOT IN ('owner', 'salesman') THEN
-    v_role := 'salesman';
-  END IF;
-
   INSERT INTO public.profiles (id, full_name, role, phone, territory_code)
   VALUES (
     NEW.id,
     COALESCE(NEW.raw_user_meta_data->>'full_name', split_part(NEW.email, '@', 1)),
-    v_role,
+    'salesman',
     NEW.raw_user_meta_data->>'phone',
     NEW.raw_user_meta_data->>'territory_code'
   )
@@ -251,15 +244,17 @@ CREATE TABLE IF NOT EXISTS public.retailers (
 CREATE INDEX IF NOT EXISTS idx_retailers_beat ON public.retailers(beat_id);
 CREATE INDEX IF NOT EXISTS idx_retailers_shop_name ON public.retailers(shop_name);
 
--- Auto-derive 2-digit GST state_code from GSTIN when provided
+-- Auto-derive 2-digit GST state_code from GSTIN when provided (leading 2 digits only)
 CREATE OR REPLACE FUNCTION public.sync_retailer_state_code()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  IF NEW.gstin IS NOT NULL AND length(trim(NEW.gstin)) >= 2 THEN
+  IF NEW.gstin IS NOT NULL AND length(trim(NEW.gstin)) > 0 THEN
     NEW.gstin := upper(trim(NEW.gstin));
-    NEW.state_code := substring(NEW.gstin from 1 for 2);
+    IF NEW.gstin ~ '^[0-9]{2}' THEN
+      NEW.state_code := substring(NEW.gstin from 1 for 2);
+    END IF;
   END IF;
   NEW.updated_at := now();
   RETURN NEW;
@@ -304,7 +299,7 @@ CREATE TABLE IF NOT EXISTS public.sales_order_items (
   qty_base INTEGER NOT NULL CHECK (qty_base > 0),
   free_qty_base INTEGER NOT NULL DEFAULT 0 CHECK (free_qty_base >= 0),
   unit_rate NUMERIC(12,2) NOT NULL CHECK (unit_rate >= 0),
-  discount_percent NUMERIC(5,2) NOT NULL DEFAULT 0,
+  discount_percent NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (discount_percent >= 0 AND discount_percent <= 100),
   line_total NUMERIC(12,2) NOT NULL DEFAULT 0
 );
 
@@ -346,6 +341,7 @@ CREATE TABLE IF NOT EXISTS public.invoices (
 
 CREATE INDEX IF NOT EXISTS idx_invoices_retailer ON public.invoices(retailer_id, invoice_date DESC);
 CREATE INDEX IF NOT EXISTS idx_invoices_date ON public.invoices(invoice_date DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_invoices_sales_order_id ON public.invoices(sales_order_id) WHERE sales_order_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS public.invoice_items (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -360,10 +356,10 @@ CREATE TABLE IF NOT EXISTS public.invoice_items (
   qty_base INTEGER NOT NULL CHECK (qty_base >= 0),
   free_qty_base INTEGER NOT NULL DEFAULT 0 CHECK (free_qty_base >= 0),
   rate NUMERIC(12,2) NOT NULL CHECK (rate >= 0),
-  discount_percent NUMERIC(5,2) NOT NULL DEFAULT 0,
+  discount_percent NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (discount_percent >= 0 AND discount_percent <= 100),
   discount_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
   taxable_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
-  gst_percent NUMERIC(5,2) NOT NULL DEFAULT 0,
+  gst_percent NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (gst_percent >= 0 AND gst_percent <= 28),
   cgst_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
   sgst_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
   igst_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
@@ -577,6 +573,7 @@ DECLARE
   v_role TEXT := public.current_user_role();
   v_company RECORD;
   v_retailer RECORD;
+  v_order RECORD;
   v_fy TEXT;
   v_seq INTEGER;
   v_inv_no TEXT;
@@ -592,6 +589,7 @@ DECLARE
   v_qty_base INTEGER;
   v_free_base INTEGER;
   v_need_total_base INTEGER;
+  v_billable_count INTEGER := 0;
   v_remaining_paid INTEGER;
   v_remaining_free INTEGER;
   v_batch RECORD;
@@ -625,7 +623,7 @@ BEGIN
     RAISE EXCEPTION 'Permission denied: only owner can generate GST invoices.';
   END IF;
 
-  IF jsonb_array_length(p_items) = 0 THEN
+  IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array' OR jsonb_array_length(p_items) = 0 THEN
     RAISE EXCEPTION 'Cannot create an invoice with zero line items.';
   END IF;
 
@@ -633,6 +631,69 @@ BEGIN
   SELECT * INTO v_retailer FROM public.retailers WHERE id = p_retailer_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Retailer % not found', p_retailer_id;
+  END IF;
+
+  IF p_sales_order_id IS NOT NULL THEN
+    SELECT * INTO v_order
+      FROM public.sales_orders
+     WHERE id = p_sales_order_id
+       FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Sales order % not found.', p_sales_order_id;
+    END IF;
+    IF v_order.status <> 'SUBMITTED' THEN
+      RAISE EXCEPTION 'Sales order % is already %.', v_order.order_no, v_order.status;
+    END IF;
+    IF v_order.retailer_id <> p_retailer_id THEN
+      RAISE EXCEPTION 'Sales order % belongs to a different retailer.', v_order.order_no;
+    END IF;
+  END IF;
+
+  -- Pre-validate all items before incrementing invoice_sequences
+  FOR v_item IN SELECT * FROM jsonb_array_elements(p_items)
+  LOOP
+    SELECT * INTO v_prod FROM public.products WHERE id = (v_item->>'product_id')::UUID;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Product % not found', v_item->>'product_id';
+    END IF;
+
+    v_uom := COALESCE(v_item->>'uom_used', 'PRIMARY');
+    v_qty := COALESCE((v_item->>'qty')::NUMERIC, 0);
+    v_free_qty := COALESCE((v_item->>'free_qty')::NUMERIC, 0);
+    v_rate := COALESCE((v_item->>'rate')::NUMERIC,
+      CASE WHEN v_uom = 'PRIMARY' THEN v_prod.selling_rate
+           ELSE round(v_prod.selling_rate / GREATEST(v_prod.conversion_factor, 1), 2) END);
+    v_disc_pct := COALESCE((v_item->>'discount_percent')::NUMERIC, 0);
+    v_gst_pct := COALESCE((v_item->>'gst_percent')::NUMERIC, v_prod.gst_percent);
+
+    IF v_qty < 0 OR v_free_qty < 0 THEN
+      RAISE EXCEPTION 'Line item quantities cannot be negative.';
+    END IF;
+    IF v_rate < 0 THEN
+      RAISE EXCEPTION 'Line item rate cannot be negative.';
+    END IF;
+    IF v_disc_pct < 0 OR v_disc_pct > 100 THEN
+      RAISE EXCEPTION 'Discount percentage must be between 0 and 100 (got %).', v_disc_pct;
+    END IF;
+    IF v_gst_pct < 0 OR v_gst_pct > 28 THEN
+      RAISE EXCEPTION 'GST percentage must be between 0 and 28 (got %).', v_gst_pct;
+    END IF;
+
+    IF v_uom = 'PRIMARY' THEN
+      v_qty_base := round(v_qty * v_prod.conversion_factor)::INTEGER;
+      v_free_base := round(v_free_qty * v_prod.conversion_factor)::INTEGER;
+    ELSE
+      v_qty_base := round(v_qty)::INTEGER;
+      v_free_base := round(v_free_qty)::INTEGER;
+    END IF;
+
+    IF (v_qty_base + v_free_base) > 0 THEN
+      v_billable_count := v_billable_count + 1;
+    END IF;
+  END LOOP;
+
+  IF v_billable_count = 0 THEN
+    RAISE EXCEPTION 'Cannot create an invoice with zero billable or free quantities.';
   END IF;
 
   v_fy := public.get_indian_fy(p_invoice_date);
@@ -1136,6 +1197,10 @@ DECLARE
   v_alloc NUMERIC(12,2);
   v_inv_id UUID;
 BEGIN
+  IF public.current_user_role() <> 'owner' THEN
+    RAISE EXCEPTION 'Permission denied: only owner can allocate payments.';
+  END IF;
+
   IF array_length(p_invoice_ids, 1) > 0 THEN
     FOREACH v_inv_id IN ARRAY p_invoice_ids
     LOOP
@@ -1177,6 +1242,9 @@ BEGIN
 END;
 $$;
 
+REVOKE EXECUTE ON FUNCTION public._allocate_verified_payment(UUID, UUID, NUMERIC, UUID[])
+  FROM PUBLIC, authenticated, anon;
+
 -- Record Payment & Optional Bill-by-Bill Allocations (Idempotent on client_tx_id)
 CREATE OR REPLACE FUNCTION public.record_payment_with_allocations(
   p_retailer_id UUID,
@@ -1206,12 +1274,20 @@ BEGIN
     RAISE EXCEPTION 'Unauthorized';
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM public.retailers WHERE id = p_retailer_id AND is_active = TRUE) THEN
-    RAISE EXCEPTION 'Retailer % not found or inactive.', p_retailer_id;
-  END IF;
-
   IF p_amount IS NULL OR p_amount <= 0 THEN
     RAISE EXCEPTION 'Payment amount must be greater than zero.';
+  END IF;
+
+  IF p_client_tx_id IS NOT NULL THEN
+    SELECT id INTO v_existing_id FROM public.payments WHERE client_tx_id = p_client_tx_id;
+    IF v_existing_id IS NOT NULL THEN
+      RETURN v_existing_id;
+    END IF;
+  END IF;
+
+  PERFORM 1 FROM public.retailers WHERE id = p_retailer_id AND is_active = TRUE FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Retailer % not found or inactive.', p_retailer_id;
   END IF;
 
   IF p_client_tx_id IS NOT NULL THEN
@@ -1311,6 +1387,8 @@ BEGIN
   IF v_pay.status <> 'RECORDED' THEN
     RAISE EXCEPTION 'Payment % is already %.', v_pay.receipt_no, v_pay.status;
   END IF;
+
+  PERFORM 1 FROM public.retailers WHERE id = v_pay.retailer_id FOR UPDATE;
 
   v_final_amount := COALESCE(p_verified_amount, v_pay.amount);
   IF v_final_amount <= 0 THEN
@@ -1417,9 +1495,14 @@ DECLARE
   v_disc NUMERIC(5,2);
   v_line_total NUMERIC(12,2);
   v_subtotal NUMERIC(12,2) := 0;
+  v_item_count INTEGER := 0;
 BEGIN
   IF v_role NOT IN ('salesman', 'owner') THEN
     RAISE EXCEPTION 'Unauthorized';
+  END IF;
+
+  IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array' OR jsonb_array_length(p_items) = 0 THEN
+    RAISE EXCEPTION 'Cannot sync an order with zero items.';
   END IF;
 
   SELECT id INTO v_existing_id FROM public.sales_orders WHERE client_tx_id = p_client_tx_id;
@@ -1431,10 +1514,10 @@ BEGIN
     INTO v_retailer
     FROM public.retailers r
     JOIN public.beats b ON b.id = r.beat_id
-   WHERE r.id = p_retailer_id;
+   WHERE r.id = p_retailer_id AND r.is_active = TRUE;
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Retailer % not found', p_retailer_id;
+    RAISE EXCEPTION 'Retailer % not found or inactive.', p_retailer_id;
   END IF;
 
   IF v_role = 'salesman' THEN
@@ -1459,16 +1542,28 @@ BEGIN
 
   FOR v_item IN SELECT * FROM jsonb_array_elements(p_items)
   LOOP
-    SELECT * INTO v_prod FROM public.products WHERE id = (v_item->>'product_id')::UUID;
-    CONTINUE WHEN NOT FOUND;
+    SELECT * INTO v_prod
+      FROM public.products
+     WHERE id = (v_item->>'product_id')::UUID
+       AND is_active = TRUE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Product % not found or inactive.', v_item->>'product_id';
+    END IF;
 
     v_uom := COALESCE(v_item->>'uom_used', 'PRIMARY');
     v_qty := COALESCE((v_item->>'qty')::NUMERIC, 0);
     v_free := COALESCE((v_item->>'free_qty')::NUMERIC, 0);
-    v_rate := COALESCE((v_item->>'unit_rate')::NUMERIC,
-      CASE WHEN v_uom = 'PRIMARY' THEN v_prod.selling_rate
-           ELSE round(v_prod.selling_rate / GREATEST(v_prod.conversion_factor, 1), 2) END);
     v_disc := COALESCE((v_item->>'discount_percent')::NUMERIC, 0);
+
+    IF v_qty <= 0 OR v_free < 0 THEN
+      RAISE EXCEPTION 'Order item quantities must be positive (got qty %, free %).', v_qty, v_free;
+    END IF;
+    IF v_disc < 0 OR v_disc > 100 THEN
+      RAISE EXCEPTION 'Discount percentage must be between 0 and 100 (got %).', v_disc;
+    END IF;
+
+    v_rate := CASE WHEN v_uom = 'PRIMARY' THEN v_prod.selling_rate
+                   ELSE round(v_prod.selling_rate / GREATEST(v_prod.conversion_factor, 1), 2) END;
     v_line_total := round(v_qty * v_rate * (1.0 - v_disc / 100.0), 2);
 
     INSERT INTO public.sales_order_items (
@@ -1482,7 +1577,12 @@ BEGIN
     );
 
     v_subtotal := v_subtotal + v_line_total;
+    v_item_count := v_item_count + 1;
   END LOOP;
+
+  IF v_item_count = 0 THEN
+    RAISE EXCEPTION 'Order must contain at least one valid item.';
+  END IF;
 
   UPDATE public.sales_orders SET subtotal_amount = v_subtotal WHERE id = v_order_id;
   INSERT INTO public.sync_logs (user_id, direction, records_count) VALUES (auth.uid(), 'PUSH', 1);
@@ -1795,7 +1895,12 @@ CREATE POLICY sales_orders_select ON public.sales_orders FOR SELECT TO authentic
 CREATE POLICY sales_orders_insert ON public.sales_orders FOR INSERT TO authenticated
   WITH CHECK (
     public.current_user_role() = 'owner'
-    OR (public.current_user_role() = 'salesman' AND salesman_id = auth.uid())
+    OR (
+      public.current_user_role() = 'salesman'
+      AND salesman_id = auth.uid()
+      AND status = 'SUBMITTED'
+      AND converted_invoice_id IS NULL
+    )
   );
 CREATE POLICY sales_orders_update ON public.sales_orders FOR UPDATE TO authenticated
   USING (public.current_user_role() = 'owner');
@@ -1843,7 +1948,11 @@ CREATE POLICY payments_select ON public.payments FOR SELECT TO authenticated
 CREATE POLICY payments_insert ON public.payments FOR INSERT TO authenticated
   WITH CHECK (
     public.current_user_role() = 'owner'
-    OR (public.current_user_role() = 'salesman' AND collected_by = auth.uid())
+    OR (
+      public.current_user_role() = 'salesman'
+      AND collected_by = auth.uid()
+      AND status = 'RECORDED'
+    )
   );
 CREATE POLICY payments_update ON public.payments FOR UPDATE TO authenticated
   USING (public.current_user_role() = 'owner');

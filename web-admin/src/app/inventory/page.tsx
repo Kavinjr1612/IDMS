@@ -147,6 +147,13 @@ export default function InventoryPage() {
         targetBrandId = newBrand.id;
       }
       if (!targetBrandId) throw new Error("Select or enter a brand name.");
+      if (!Number.isFinite(pMrp) || pMrp < 0) throw new Error("MRP cannot be negative.");
+      if (!Number.isFinite(pSellingRate) || pSellingRate < 0) {
+        throw new Error("Selling rate cannot be negative.");
+      }
+      if (!Number.isFinite(pPurchaseRate) || pPurchaseRate < 0) {
+        throw new Error("Purchase rate cannot be negative.");
+      }
 
       let savedProductId = editingProductId;
       if (editingProductId) {
@@ -220,6 +227,12 @@ export default function InventoryPage() {
     try {
       const selectedProd = products.find((p) => p.id === inProductId);
       if (!selectedProd) throw new Error("Select a product.");
+      if (!Number.isFinite(inQty) || inQty <= 0) {
+        throw new Error("Inward quantity must be greater than 0.");
+      }
+      if (inPurchaseRate && (!Number.isFinite(Number(inPurchaseRate)) || Number(inPurchaseRate) < 0)) {
+        throw new Error("Purchase rate cannot be negative.");
+      }
       if (selectedProd.track_expiry && !inExpiry) {
         throw new Error("Expiry date is required for this product.");
       }
@@ -753,9 +766,10 @@ export default function InventoryPage() {
                 </label>
                 <input
                   type="number"
+                  min={0}
                   step="0.01"
                   value={pMrp}
-                  onChange={(e) => setPMrp(Number(e.target.value))}
+                  onChange={(e) => setPMrp(Math.max(0, Number(e.target.value)))}
                   className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
                 />
               </div>
@@ -765,10 +779,11 @@ export default function InventoryPage() {
                 </label>
                 <input
                   required
+                  min={0}
                   type="number"
                   step="0.01"
                   value={pSellingRate}
-                  onChange={(e) => setPSellingRate(Number(e.target.value))}
+                  onChange={(e) => setPSellingRate(Math.max(0, Number(e.target.value)))}
                   className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
                 />
               </div>
@@ -779,9 +794,10 @@ export default function InventoryPage() {
                   </label>
                   <input
                     type="number"
+                    min={0}
                     step="0.01"
                     value={pPurchaseRate}
-                    onChange={(e) => setPPurchaseRate(Number(e.target.value))}
+                    onChange={(e) => setPPurchaseRate(Math.max(0, Number(e.target.value)))}
                     className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
                   />
                 </div>
@@ -916,6 +932,7 @@ export default function InventoryPage() {
                   </label>
                   <input
                     type="number"
+                    min={0}
                     step="0.01"
                     value={inPurchaseRate}
                     onChange={(e) => setInPurchaseRate(e.target.value)}

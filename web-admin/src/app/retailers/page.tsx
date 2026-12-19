@@ -144,6 +144,19 @@ export default function RetailersPage() {
   async function handleRecordPayment(e: React.FormEvent) {
     e.preventDefault();
     if (!payRetailer) return;
+    const maxDue = Number(payRetailer.current_balance || 0);
+    if (!Number.isFinite(pAmount) || pAmount <= 0) {
+      setFormMsg("Payment amount must be greater than ₹0.");
+      return;
+    }
+    if (maxDue <= 0) {
+      setFormMsg("This shop has no pending due balance.");
+      return;
+    }
+    if (pAmount > maxDue) {
+      setFormMsg(`Amount cannot exceed pending shop due of ${formatINRWhole(maxDue)}.`);
+      return;
+    }
     setSubmitting(true);
     setFormMsg(null);
     try {
@@ -392,8 +405,9 @@ export default function RetailersPage() {
 
           <button
             type="button"
+            disabled={loading && beats.length === 0}
             onClick={openCreateShopModal}
-            className="inline-flex items-center justify-center gap-gutter-xs bg-primary hover:bg-primary-hover text-on-primary px-gutter-md py-gutter-sm rounded transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0"
+            className="inline-flex items-center justify-center gap-gutter-xs bg-primary hover:bg-primary-hover text-on-primary px-gutter-md py-gutter-sm rounded transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0 disabled:opacity-60"
           >
             <span className="font-label text-label-md">+ Add Shop</span>
           </button>
@@ -902,12 +916,18 @@ export default function RetailersPage() {
                 <input
                   required
                   min={1}
+                  max={payRetailer.current_balance > 0 ? payRetailer.current_balance : undefined}
                   step="0.01"
                   type="number"
                   value={pAmount}
                   onChange={(e) => setPAmount(Number(e.target.value))}
                   className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-md font-mono"
                 />
+                {pAmount > Number(payRetailer.current_balance || 0) && (
+                  <span className="text-body-sm text-danger">
+                    Exceeds pending due of {formatINRWhole(payRetailer.current_balance)}.
+                  </span>
+                )}
               </div>
               <div className="flex flex-col gap-1">
                 <label className="font-label text-label-sm text-on-surface-muted">Mode</label>
@@ -945,8 +965,14 @@ export default function RetailersPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
-                  className="px-gutter-lg py-gutter-sm rounded bg-success text-on-primary font-label text-label-md"
+                  disabled={
+                    submitting ||
+                    !Number.isFinite(pAmount) ||
+                    pAmount <= 0 ||
+                    payRetailer.current_balance <= 0 ||
+                    pAmount > Number(payRetailer.current_balance || 0)
+                  }
+                  className="px-gutter-lg py-gutter-sm rounded bg-success text-on-primary font-label text-label-md disabled:opacity-60"
                 >
                   {submitting ? "Allocating..." : "Save & Auto-Allocate Bills"}
                 </button>

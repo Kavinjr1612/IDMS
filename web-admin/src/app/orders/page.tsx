@@ -51,12 +51,19 @@ export default function IncomingOrdersPage() {
     if (!window.confirm(`Cancel order ${order.order_no} for ${order.retailer?.shop_name ?? "this shop"}?`)) {
       return;
     }
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("sales_orders")
       .update({ status: "CANCELLED" })
-      .eq("id", order.id);
+      .eq("id", order.id)
+      .eq("status", "SUBMITTED")
+      .select("id")
+      .maybeSingle();
     if (error) {
       alert(error.message);
+      return;
+    }
+    if (!data) {
+      alert("This order was already converted to a GST invoice or cancelled.");
       return;
     }
     setOrders((prev) =>

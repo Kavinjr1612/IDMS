@@ -107,7 +107,7 @@ class _RecordCollectionScreenState extends ConsumerState<RecordCollectionScreen>
       return;
     }
 
-    if (amt > maxCollectable + 0.01) {
+    if (amt > maxCollectable) {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -197,7 +197,7 @@ class _RecordCollectionScreenState extends ConsumerState<RecordCollectionScreen>
     final unverifiedPending = ref.watch(unverifiedByRetailerProvider)[widget.retailerId] ?? 0;
     final maxCollectable = _computeMaxCollectable(unverifiedPending);
     final typedAmt = double.tryParse(_amountController.text.trim()) ?? 0;
-    final exceedsDue = typedAmt > maxCollectable + 0.01;
+    final exceedsDue = typedAmt > maxCollectable;
     return Scaffold(
       backgroundColor: IdmsColors.surface,
       body: Column(

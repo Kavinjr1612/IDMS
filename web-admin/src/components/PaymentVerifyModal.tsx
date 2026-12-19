@@ -37,6 +37,14 @@ export function PaymentVerifyModal({
 
   async function handleConfirm() {
     if (!payment) return;
+    if (!Number.isFinite(verifiedAmt) || verifiedAmt <= 0) {
+      setErrMsg("Verified amount must be greater than ₹0.");
+      return;
+    }
+    if (verifiedAmt > shopCurrentDue) {
+      setErrMsg(`Verified amount cannot exceed shop due of ${formatINRWhole(shopCurrentDue)}.`);
+      return;
+    }
     setSubmitting(true);
     setErrMsg(null);
     try {
@@ -144,11 +152,17 @@ export function PaymentVerifyModal({
           <input
             type="number"
             min={1}
+            max={shopCurrentDue > 0 ? shopCurrentDue : undefined}
             step="0.01"
             value={verifiedAmt}
             onChange={(e) => setVerifiedAmt(Number(e.target.value))}
             className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-md font-mono"
           />
+          {verifiedAmt > shopCurrentDue && (
+            <span className="text-body-sm text-danger">
+              Cannot exceed current shop due of {formatINRWhole(shopCurrentDue)}.
+            </span>
+          )}
         </div>
 
         <div className="flex flex-col gap-1">
@@ -183,7 +197,13 @@ export function PaymentVerifyModal({
             </button>
             <button
               type="button"
-              disabled={submitting || verifiedAmt <= 0 || shopCurrentDue <= 0}
+              disabled={
+                submitting ||
+                !Number.isFinite(verifiedAmt) ||
+                verifiedAmt <= 0 ||
+                shopCurrentDue <= 0 ||
+                verifiedAmt > shopCurrentDue
+              }
               onClick={handleConfirm}
               className="px-gutter-lg py-gutter-sm rounded bg-success text-on-primary font-label text-label-md disabled:opacity-60"
             >

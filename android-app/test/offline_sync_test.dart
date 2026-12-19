@@ -10,6 +10,7 @@ class FakeRemoteSyncGateway implements RemoteSyncGateway {
   int paymentRpcCalls = 0;
   final List<String> receivedOrderTxIds = [];
   final Map<String, String> serverIdsByTxId = {};
+  final Set<String> failPaymentTxIds = {};
 
   @override
   String? get currentUserId => 'salesman-test-1';
@@ -99,6 +100,9 @@ class FakeRemoteSyncGateway implements RemoteSyncGateway {
     if (!online) throw Exception('NetworkError: connection dropped');
     paymentRpcCalls++;
     final txId = params['p_client_tx_id'] as String;
+    if (failPaymentTxIds.contains(txId)) {
+      throw Exception('Amount ₹900 exceeds collectable balance of ₹500.');
+    }
     return serverIdsByTxId.putIfAbsent(txId, () => 'srv-pay-$paymentRpcCalls');
   }
 }
@@ -212,5 +216,79 @@ void main() {
     final after = await db.getRetailer('ret-1');
     expect(after!.currentBalance, 500); // Official Due must remain unchanged until Owner confirms
     expect(after.visitedToday, isTrue);
+  });
+
+  test('marks failed payment as FAILED without blocking remaining queued records, and supports retry',
+      () async {
+    gateway.online = false;
+    const badPayTxId = '33333333-3333-4333-8333-333333333333';
+    const goodOrderTxId = '44444444-4444-4444-8444-444444444444';
+
+    await db.saveOfflinePayment(
+      payment: LocalPaymentsCompanion.insert(
+        clientTxId: badPayTxId,
+        retailerId: 'ret-1',
+        retailerName: 'Patel Kirana',
+        paymentDate: '2026-12-19',
+        paymentMode: 'Cash',
+        amount: 900,
+      ),
+      retailerId: 'ret-1',
+      paidAmount: 900,
+    );
+
+    await db.saveOfflineOrder(
+      order: LocalOrdersCompanion.insert(
+        clientTxId: goodOrderTxId,
+        retailerId: 'ret-1',
+        retailerName: 'Patel Kirana',
+        orderDate: '2026-12-19',
+        estimatedTotal: 240,
+      ),
+      items: [
+        LocalOrderItemsCompanion.insert(
+          orderClientTxId: goodOrderTxId,
+          productId: 'prod-1',
+          productName: 'Tata Salt 1kg',
+          uomUsed: 'PRIMARY',
+          qty: 10,
+          freeQty: const Value(0),
+          unitRate: 24,
+          lineTotal: 240,
+        ),
+      ],
+      retailerId: 'ret-1',
+    );
+
+    gateway.online = true;
+    gateway.failPaymentTxIds.add(badPayTxId);
+
+    final pushRes = await syncService.pushPendingRecords();
+    expect(pushRes.ordersSynced, 1);
+    expect(pushRes.paymentsSynced, 0);
+    expect(pushRes.failedCount, 1);
+    expect(pushRes.error, contains('exceeds collectable balance'));
+
+    final ordersAfter = await db.watchAllOrders().first;
+    expect(ordersAfter.single.syncStatus, 'SYNCED');
+
+    final paysAfter = await db.watchAllPayments().first;
+    expect(paysAfter.single.syncStatus, 'FAILED');
+    expect(paysAfter.single.lastError, contains('exceeds collectable balance'));
+
+    // Failed item is removed from active PENDING_SYNC queue so future syncs are unblocked
+    expect(await db.getPendingPayments(), isEmpty);
+
+    // Retry succeeds after resolving failure
+    gateway.failPaymentTxIds.remove(badPayTxId);
+    await db.retryPayment(badPayTxId);
+    final retryRes = await syncService.pushPendingRecords();
+    expect(retryRes.paymentsSynced, 1);
+    expect(retryRes.failedCount, 0);
+    expect(retryRes.error, isNull);
+
+    final paysRetried = await db.watchAllPayments().first;
+    expect(paysRetried.single.syncStatus, 'SYNCED');
+    expect(paysRetried.single.lastError, isNull);
   });
 }

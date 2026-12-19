@@ -23,7 +23,17 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onUpgrade: (migrator, from, to) async {
+          if (from < 2) {
+            await migrator.addColumn(localOrders, localOrders.lastError);
+            await migrator.addColumn(localPayments, localPayments.lastError);
+          }
+        },
+      );
 
   // --- Metadata Helpers ---
   Future<String?> getMeta(String key) async {
@@ -172,20 +182,82 @@ class AppDatabase extends _$AppDatabase {
     await (update(localOrders)..where((t) => t.clientTxId.equals(clientTxId))).write(
       LocalOrdersCompanion(
         syncStatus: const Value('SYNCED'),
+        lastError: const Value(null),
         serverOrderId: Value(serverOrderId),
         syncedAt: Value(DateTime.now().toUtc()),
       ),
     );
   }
 
+  Future<void> markOrderFailed(String clientTxId, String errorMessage) async {
+    await (update(localOrders)..where((t) => t.clientTxId.equals(clientTxId))).write(
+      LocalOrdersCompanion(
+        syncStatus: const Value('FAILED'),
+        lastError: Value(errorMessage),
+      ),
+    );
+  }
+
+  Future<void> retryOrder(String clientTxId) async {
+    await (update(localOrders)..where((t) => t.clientTxId.equals(clientTxId))).write(
+      const LocalOrdersCompanion(
+        syncStatus: Value('PENDING_SYNC'),
+        lastError: Value(null),
+      ),
+    );
+  }
+
+  Future<void> discardOrder(String clientTxId) async {
+    await transaction(() async {
+      final ordItems = await getOrderItems(clientTxId);
+      for (final it in ordItems) {
+        final prod = await (select(cachedProducts)
+              ..where((t) => t.id.equals(it.productId)))
+            .getSingleOrNull();
+        if (prod != null) {
+          final restore = (it.qty + it.freeQty).round();
+          await (update(cachedProducts)..where((t) => t.id.equals(it.productId))).write(
+            CachedProductsCompanion(
+              stockAvailableBase: Value(prod.stockAvailableBase + restore),
+            ),
+          );
+        }
+      }
+      await (delete(localOrders)..where((t) => t.clientTxId.equals(clientTxId))).go();
+    });
+  }
+
   Future<void> markPaymentSynced(String clientTxId, String serverPaymentId) async {
     await (update(localPayments)..where((t) => t.clientTxId.equals(clientTxId))).write(
       LocalPaymentsCompanion(
         syncStatus: const Value('SYNCED'),
+        lastError: const Value(null),
         serverPaymentId: Value(serverPaymentId),
         syncedAt: Value(DateTime.now().toUtc()),
       ),
     );
+  }
+
+  Future<void> markPaymentFailed(String clientTxId, String errorMessage) async {
+    await (update(localPayments)..where((t) => t.clientTxId.equals(clientTxId))).write(
+      LocalPaymentsCompanion(
+        syncStatus: const Value('FAILED'),
+        lastError: Value(errorMessage),
+      ),
+    );
+  }
+
+  Future<void> retryPayment(String clientTxId) async {
+    await (update(localPayments)..where((t) => t.clientTxId.equals(clientTxId))).write(
+      const LocalPaymentsCompanion(
+        syncStatus: Value('PENDING_SYNC'),
+        lastError: Value(null),
+      ),
+    );
+  }
+
+  Future<void> discardPayment(String clientTxId) async {
+    await (delete(localPayments)..where((t) => t.clientTxId.equals(clientTxId))).go();
   }
 }
 

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/utils/error_messages.dart';
@@ -7,12 +8,14 @@ import '../local/app_database.dart';
 class SyncResult {
   final int ordersSynced;
   final int paymentsSynced;
+  final int failedCount;
   final bool pullCompleted;
   final String? error;
 
   const SyncResult({
     this.ordersSynced = 0,
     this.paymentsSynced = 0,
+    this.failedCount = 0,
     this.pullCompleted = false,
     this.error,
   });
@@ -282,12 +285,29 @@ class SyncService {
     return future;
   }
 
+  bool _isNetworkError(Object error) {
+    if (error is SocketException) return true;
+    final lower = error.toString().toLowerCase();
+    return lower.contains('socketexception') ||
+        lower.contains('failed host lookup') ||
+        lower.contains('connection refused') ||
+        lower.contains('connection reset') ||
+        lower.contains('connection dropped') ||
+        lower.contains('timed out') ||
+        lower.contains('clientexception') ||
+        lower.contains('failed to fetch') ||
+        lower.contains('networkerror');
+  }
+
   Future<SyncResult> _runPushPendingRecords() async {
     int ordersSynced = 0;
     int paymentsSynced = 0;
-    try {
-      final pendingOrders = await db.getPendingOrders();
-      for (final ord in pendingOrders) {
+    int failedCount = 0;
+    String? lastFailure;
+
+    final pendingOrders = await db.getPendingOrders();
+    for (final ord in pendingOrders) {
+      try {
         final items = await db.getOrderItems(ord.clientTxId);
         final payload = items
             .map(
@@ -312,10 +332,25 @@ class SyncService {
 
         await db.markOrderSynced(ord.clientTxId, serverId);
         ordersSynced++;
+      } catch (e) {
+        final msg = friendlyErrorMessage(e);
+        if (_isNetworkError(e)) {
+          return SyncResult(
+            ordersSynced: ordersSynced,
+            paymentsSynced: paymentsSynced,
+            failedCount: failedCount,
+            error: msg,
+          );
+        }
+        await db.markOrderFailed(ord.clientTxId, msg);
+        failedCount++;
+        lastFailure = msg;
       }
+    }
 
-      final pendingPayments = await db.getPendingPayments();
-      for (final pay in pendingPayments) {
+    final pendingPayments = await db.getPendingPayments();
+    for (final pay in pendingPayments) {
+      try {
         final invoiceIds = (jsonDecode(pay.linkedInvoiceIdsJson) as List)
             .map((e) => e.toString())
             .toList();
@@ -333,28 +368,41 @@ class SyncService {
 
         await db.markPaymentSynced(pay.clientTxId, serverId);
         paymentsSynced++;
+      } catch (e) {
+        final msg = friendlyErrorMessage(e);
+        if (_isNetworkError(e)) {
+          return SyncResult(
+            ordersSynced: ordersSynced,
+            paymentsSynced: paymentsSynced,
+            failedCount: failedCount,
+            error: msg,
+          );
+        }
+        await db.markPaymentFailed(pay.clientTxId, msg);
+        failedCount++;
+        lastFailure = msg;
       }
-
-      return SyncResult(ordersSynced: ordersSynced, paymentsSynced: paymentsSynced);
-    } catch (e) {
-      return SyncResult(
-        ordersSynced: ordersSynced,
-        paymentsSynced: paymentsSynced,
-        error: friendlyErrorMessage(e),
-      );
     }
+
+    return SyncResult(
+      ordersSynced: ordersSynced,
+      paymentsSynced: paymentsSynced,
+      failedCount: failedCount,
+      error: failedCount > 0 ? '$failedCount item(s) failed: $lastFailure' : null,
+    );
   }
 
   /// Combined Sync Now: Push pending offline items first, then Pull fresh balances/stock
   Future<SyncResult> syncAll() async {
     final pushRes = await pushPendingRecords();
-    if (pushRes.error != null) return pushRes;
+    if (pushRes.error != null && pushRes.failedCount == 0) return pushRes;
     final pullRes = await morningPullSync();
     return SyncResult(
       ordersSynced: pushRes.ordersSynced,
       paymentsSynced: pushRes.paymentsSynced,
+      failedCount: pushRes.failedCount,
       pullCompleted: pullRes.pullCompleted,
-      error: pullRes.error,
+      error: pushRes.error ?? pullRes.error,
     );
   }
 }

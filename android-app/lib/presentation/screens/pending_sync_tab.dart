@@ -31,6 +31,60 @@ class _PendingSyncTabState extends ConsumerState<PendingSyncTab> {
     );
   }
 
+  Future<void> _retryOrder(String clientTxId) async {
+    if (_pushing) return;
+    await ref.read(databaseProvider).retryOrder(clientTxId);
+    await _pushNow();
+  }
+
+  Future<void> _discardOrder(String clientTxId, String label) async {
+    final ok = await _confirmDiscard('Discard failed order for $label?');
+    if (!ok || !mounted) return;
+    await ref.read(databaseProvider).discardOrder(clientTxId);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Discarded failed order from offline queue.')),
+    );
+  }
+
+  Future<void> _retryPayment(String clientTxId) async {
+    if (_pushing) return;
+    await ref.read(databaseProvider).retryPayment(clientTxId);
+    await _pushNow();
+  }
+
+  Future<void> _discardPayment(String clientTxId, String label) async {
+    final ok = await _confirmDiscard('Discard failed collection for $label?');
+    if (!ok || !mounted) return;
+    await ref.read(databaseProvider).discardPayment(clientTxId);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Discarded failed collection from offline queue.')),
+    );
+  }
+
+  Future<bool> _confirmDiscard(String message) async {
+    final res = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Discard Queued Item?'),
+        content: Text('$message\n\nThis removes the unsynced entry from this device.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: IdmsColors.error),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    return res == true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final orders = ref.watch(localOrdersStreamProvider).valueOrNull ?? [];
@@ -81,6 +135,11 @@ class _PendingSyncTabState extends ConsumerState<PendingSyncTab> {
                     subtitle: 'Order • ${o.orderDate}',
                     amount: formatINR(o.estimatedTotal),
                     status: o.syncStatus,
+                    errorText: o.lastError,
+                    onRetry: o.syncStatus == 'FAILED' ? () => _retryOrder(o.clientTxId) : null,
+                    onDiscard: o.syncStatus == 'FAILED'
+                        ? () => _discardOrder(o.clientTxId, o.retailerName)
+                        : null,
                   ),
                 ),
               const SizedBox(height: 20),
@@ -99,6 +158,11 @@ class _PendingSyncTabState extends ConsumerState<PendingSyncTab> {
                     subtitle: '${p.paymentMode} • ${p.paymentDate}',
                     amount: formatINR(p.amount),
                     status: p.syncStatus,
+                    errorText: p.lastError,
+                    onRetry: p.syncStatus == 'FAILED' ? () => _retryPayment(p.clientTxId) : null,
+                    onDiscard: p.syncStatus == 'FAILED'
+                        ? () => _discardPayment(p.clientTxId, p.retailerName)
+                        : null,
                   ),
                 ),
             ],
@@ -114,62 +178,128 @@ class _QueueTile extends StatelessWidget {
   final String subtitle;
   final String amount;
   final String status;
+  final String? errorText;
+  final VoidCallback? onRetry;
+  final VoidCallback? onDiscard;
 
   const _QueueTile({
     required this.title,
     required this.subtitle,
     required this.amount,
     required this.status,
+    this.errorText,
+    this.onRetry,
+    this.onDiscard,
   });
 
   @override
   Widget build(BuildContext context) {
     final isSynced = status == 'SYNCED';
+    final isFailed = status == 'FAILED';
+    final badgeBg = isSynced
+        ? IdmsColors.successContainer
+        : isFailed
+            ? IdmsColors.errorContainer
+            : IdmsColors.warningContainer;
+    final badgeFg = isSynced
+        ? IdmsColors.onSuccessContainer
+        : isFailed
+            ? IdmsColors.onErrorContainer
+            : IdmsColors.onWarningContainer;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: IdmsColors.surfaceLowest,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: IdmsColors.outlineVariant),
+        border: Border.all(
+          color: isFailed ? IdmsColors.error : IdmsColors.outlineVariant,
+        ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(subtitle,
-                    style: const TextStyle(fontSize: 12, color: IdmsColors.onSurfaceVariant)),
-              ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(amount, style: const TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 4),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text(subtitle,
+                        style: const TextStyle(
+                            fontSize: 12, color: IdmsColors.onSurfaceVariant)),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(amount, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: badgeBg,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      status,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: badgeFg,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          if (isFailed) ...[
+            if (errorText != null && errorText!.isNotEmpty) ...[
+              const SizedBox(height: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                width: double.infinity,
+                padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: isSynced ? IdmsColors.successContainer : IdmsColors.warningContainer,
-                  borderRadius: BorderRadius.circular(999),
+                  color: IdmsColors.errorContainer,
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  isSynced ? 'SYNCED' : 'PENDING_SYNC',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: isSynced
-                        ? IdmsColors.onSuccessContainer
-                        : IdmsColors.onWarningContainer,
+                  errorText!,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: IdmsColors.onErrorContainer,
                   ),
                 ),
               ),
             ],
-          ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton.icon(
+                  onPressed: onDiscard,
+                  style: TextButton.styleFrom(foregroundColor: IdmsColors.error),
+                  icon: const Icon(Icons.delete_outline, size: 16),
+                  label: const Text('Discard'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed: onRetry,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: IdmsColors.primary,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  icon: const Icon(Icons.refresh, size: 16),
+                  label: const Text('Retry'),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

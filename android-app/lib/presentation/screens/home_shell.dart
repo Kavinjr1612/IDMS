@@ -21,6 +21,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final pendingCount = ref.watch(pendingSyncCountProvider);
+    final failedCount = ref.watch(failedSyncCountProvider);
+    final queueBadgeCount = pendingCount + failedCount;
 
     return Scaffold(
       backgroundColor: IdmsColors.surface,
@@ -62,15 +64,15 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             ),
             NavigationDestination(
               icon: Badge(
-                isLabelVisible: pendingCount > 0,
-                backgroundColor: IdmsColors.warning,
-                label: Text('$pendingCount'),
+                isLabelVisible: queueBadgeCount > 0,
+                backgroundColor: failedCount > 0 ? IdmsColors.error : IdmsColors.warning,
+                label: Text('$queueBadgeCount'),
                 child: const Icon(Icons.cloud_upload_outlined),
               ),
               selectedIcon: Badge(
-                isLabelVisible: pendingCount > 0,
-                backgroundColor: IdmsColors.warning,
-                label: Text('$pendingCount'),
+                isLabelVisible: queueBadgeCount > 0,
+                backgroundColor: failedCount > 0 ? IdmsColors.error : IdmsColors.warning,
+                label: Text('$queueBadgeCount'),
                 child: const Icon(Icons.cloud_upload, color: IdmsColors.primary),
               ),
               label: 'Pending',

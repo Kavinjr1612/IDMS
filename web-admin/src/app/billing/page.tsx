@@ -281,6 +281,105 @@ function BillingWorkspace() {
     [rows, isInterState]
   );
 
+  const buildPrintSnapshotFromDb = useCallback(
+    async (invMeta: {
+      id: string;
+      invoice_no: string;
+      invoice_date: string;
+      retailer_id: string;
+      invoice_type: "B2B" | "B2C";
+      supply_type: "INTRA_STATE" | "INTER_STATE";
+      subtotal_amount: number;
+      discount_amount: number;
+      total_gst_amount: number;
+      round_off: number;
+      grand_total: number;
+      status: "DRAFT" | "FINAL";
+      notes: string;
+    }) => {
+      const { data: itemsData } = await supabase
+        .from("invoice_items")
+        .select(
+          "batch_no, hsn_code, uom_used, qty, free_qty, rate, discount_percent, taxable_amount, gst_percent, cgst_amount, sgst_amount, igst_amount, line_total, product:products(name)"
+        )
+        .eq("invoice_id", invMeta.id);
+
+      const dbItems = (itemsData ?? []) as unknown as Array<{
+        batch_no: string;
+        hsn_code: string;
+        uom_used: "PRIMARY" | "SECONDARY";
+        qty: number;
+        free_qty: number;
+        rate: number;
+        discount_percent: number;
+        taxable_amount: number;
+        gst_percent: number;
+        cgst_amount: number;
+        sgst_amount: number;
+        igst_amount: number;
+        line_total: number;
+        product: { name: string } | null;
+      }>;
+
+      const hsnMap = new Map<
+        string,
+        { hsn: string; taxable: number; cgst: number; sgst: number; igst: number; totalTax: number }
+      >();
+      const mapped = dbItems.map((it) => {
+        const h = hsnMap.get(it.hsn_code) ?? {
+          hsn: it.hsn_code,
+          taxable: 0,
+          cgst: 0,
+          sgst: 0,
+          igst: 0,
+          totalTax: 0,
+        };
+        h.taxable += Number(it.taxable_amount);
+        h.cgst += Number(it.cgst_amount);
+        h.sgst += Number(it.sgst_amount);
+        h.igst += Number(it.igst_amount);
+        h.totalTax += Number(it.cgst_amount) + Number(it.sgst_amount) + Number(it.igst_amount);
+        hsnMap.set(it.hsn_code, h);
+
+        return {
+          name: it.product?.name ?? "Item",
+          batchNo: it.batch_no || "FEFO",
+          hsnCode: it.hsn_code,
+          uomLabel: Number(it.qty) === 1 ? "item" : "items",
+          qty: Number(it.qty),
+          freeQty: Number(it.free_qty),
+          rate: Number(it.rate),
+          discountPercent: Number(it.discount_percent),
+          taxable: Number(it.taxable_amount),
+          gstPercent: Number(it.gst_percent),
+          cgst: Number(it.cgst_amount),
+          sgst: Number(it.sgst_amount),
+          igst: Number(it.igst_amount),
+          lineTotal: Number(it.line_total),
+        };
+      });
+
+      const ret = retailers.find((r) => r.id === invMeta.retailer_id) ?? null;
+      setPrintSnapshot({
+        invoiceNo: invMeta.invoice_no,
+        invoiceDate: invMeta.invoice_date,
+        invoiceMode: invMeta.invoice_type,
+        status: invMeta.status,
+        isInterState: invMeta.supply_type === "INTER_STATE",
+        retailer: ret,
+        items: mapped,
+        hsnBreakdown: Array.from(hsnMap.values()),
+        subtotal: Number(invMeta.subtotal_amount),
+        totalDiscount: Number(invMeta.discount_amount),
+        totalGst: Number(invMeta.total_gst_amount),
+        roundOff: Number(invMeta.round_off),
+        grandTotal: Number(invMeta.grand_total),
+        notes: invMeta.notes || "",
+      });
+    },
+    [supabase, retailers]
+  );
+
   const handleSave = useCallback(
     async (mode: "DRAFT" | "FINAL_PRINT") => {
       if (saving) return;
@@ -336,57 +435,72 @@ function BillingWorkspace() {
         }
 
         const created = Array.isArray(data) ? data[0] : data;
+        const createdId = created?.invoice_id as string | undefined;
         const createdNo = created?.invoice_no ?? invoiceNo;
-        setSuccessMsg(
-          `Saved ${status === "DRAFT" ? "Draft " : ""}Invoice ${createdNo} with FEFO batch allocation.`
-        );
 
-        const snapshotItems = rows
-          .filter((r) => r.productId && (r.qty > 0 || r.freeQty > 0))
-          .map((r) => {
-            const prod = productMap.get(r.productId);
-            const fefo = fefoBatchByProduct.get(r.productId);
-            const gross = r.qty * r.rate;
-            const discAmt = gross * (r.discountPercent / 100);
-            const taxable = gross - discAmt;
-            const gstAmt = taxable * (r.gstPercent / 100);
-            return {
-              name: prod?.name ?? r.query,
-              batchNo: fefo?.batch_no ?? "FEFO",
-              hsnCode: r.hsnCode,
-              uomLabel: r.qty === 1 ? "item" : "items",
-              qty: r.qty,
-              freeQty: r.freeQty,
-              rate: r.rate,
-              discountPercent: r.discountPercent,
-              taxable,
-              gstPercent: r.gstPercent,
-              cgst: isInterState ? 0 : gstAmt / 2,
-              sgst: isInterState ? 0 : gstAmt / 2,
-              igst: isInterState ? gstAmt : 0,
-              lineTotal: taxable + gstAmt,
-            };
+        if (orderId && typeof window !== "undefined" && window.location.pathname === "/billing") {
+          window.history.replaceState(null, "", "/billing");
+        }
+
+        let snapshotBuiltFromDb = false;
+        if (createdId && status === "FINAL") {
+          const { data: savedInv } = await supabase
+            .from("invoices")
+            .select(
+              "id, invoice_no, invoice_date, retailer_id, invoice_type, supply_type, subtotal_amount, discount_amount, total_gst_amount, round_off, grand_total, status, notes"
+            )
+            .eq("id", createdId)
+            .maybeSingle();
+          if (savedInv) {
+            await buildPrintSnapshotFromDb(
+              savedInv as Parameters<typeof buildPrintSnapshotFromDb>[0]
+            );
+            snapshotBuiltFromDb = true;
+          }
+        }
+
+        if (!snapshotBuiltFromDb) {
+          setPrintSnapshot({
+            invoiceNo: createdNo,
+            invoiceDate,
+            invoiceMode,
+            status,
+            isInterState,
+            retailer: selectedRetailer,
+            items: rows
+              .filter((r) => r.productId && (r.qty > 0 || r.freeQty > 0))
+              .map((r) => {
+                const prod = productMap.get(r.productId);
+                const fefo = fefoBatchByProduct.get(r.productId);
+                const gross = r.qty * r.rate;
+                const discAmt = gross * (r.discountPercent / 100);
+                const taxable = gross - discAmt;
+                const gstAmt = taxable * (r.gstPercent / 100);
+                return {
+                  name: prod?.name ?? r.query,
+                  batchNo: fefo?.batch_no ?? "FEFO",
+                  hsnCode: r.hsnCode,
+                  uomLabel: r.qty === 1 ? "item" : "items",
+                  qty: r.qty,
+                  freeQty: r.freeQty,
+                  rate: r.rate,
+                  discountPercent: r.discountPercent,
+                  taxable,
+                  gstPercent: r.gstPercent,
+                  cgst: isInterState ? 0 : gstAmt / 2,
+                  sgst: isInterState ? 0 : gstAmt / 2,
+                  igst: isInterState ? gstAmt : 0,
+                  lineTotal: taxable + gstAmt,
+                };
+              }),
+            hsnBreakdown: computed.hsnBreakdown,
+            subtotal: computed.subtotal,
+            totalDiscount: computed.totalDiscount,
+            totalGst: computed.totalGst,
+            roundOff: computed.roundOff,
+            grandTotal: computed.grandTotal,
+            notes,
           });
-
-        setPrintSnapshot({
-          invoiceNo: createdNo,
-          invoiceDate,
-          invoiceMode,
-          status,
-          isInterState,
-          retailer: selectedRetailer,
-          items: snapshotItems,
-          hsnBreakdown: computed.hsnBreakdown,
-          subtotal: computed.subtotal,
-          totalDiscount: computed.totalDiscount,
-          totalGst: computed.totalGst,
-          roundOff: computed.roundOff,
-          grandTotal: computed.grandTotal,
-          notes,
-        });
-
-        if (mode === "FINAL_PRINT") {
-          setTimeout(() => window.print(), 200);
         }
 
         // Refresh next invoice number & batches after commit, and reset draft form for next shop/bill
@@ -398,8 +512,13 @@ function BillingWorkspace() {
         setNotes("");
         setActiveOrderId(null);
         await loadRecentInvoices();
-        if (orderId) {
-          router.replace("/billing");
+
+        setSuccessMsg(
+          `Saved ${status === "DRAFT" ? "Draft " : ""}Invoice ${createdNo} with FEFO batch allocation.`
+        );
+
+        if (mode === "FINAL_PRINT") {
+          setTimeout(() => window.print(), 200);
         }
       } finally {
         setSaving(false);
@@ -421,91 +540,13 @@ function BillingWorkspace() {
       isInterState,
       selectedRetailer,
       computed,
+      buildPrintSnapshotFromDb,
       loadRecentInvoices,
-      router,
     ]
   );
 
   async function handleReprintInvoice(inv: (typeof recentInvoices)[number]) {
-    const { data: itemsData } = await supabase
-      .from("invoice_items")
-      .select(
-        "batch_no, hsn_code, uom_used, qty, free_qty, rate, discount_percent, taxable_amount, gst_percent, cgst_amount, sgst_amount, igst_amount, line_total, product:products(name)"
-      )
-      .eq("invoice_id", inv.id);
-
-    const dbItems = (itemsData ?? []) as unknown as Array<{
-      batch_no: string;
-      hsn_code: string;
-      uom_used: "PRIMARY" | "SECONDARY";
-      qty: number;
-      free_qty: number;
-      rate: number;
-      discount_percent: number;
-      taxable_amount: number;
-      gst_percent: number;
-      cgst_amount: number;
-      sgst_amount: number;
-      igst_amount: number;
-      line_total: number;
-      product: { name: string } | null;
-    }>;
-
-    const hsnMap = new Map<
-      string,
-      { hsn: string; taxable: number; cgst: number; sgst: number; igst: number; totalTax: number }
-    >();
-    const mapped = dbItems.map((it) => {
-      const h = hsnMap.get(it.hsn_code) ?? {
-        hsn: it.hsn_code,
-        taxable: 0,
-        cgst: 0,
-        sgst: 0,
-        igst: 0,
-        totalTax: 0,
-      };
-      h.taxable += Number(it.taxable_amount);
-      h.cgst += Number(it.cgst_amount);
-      h.sgst += Number(it.sgst_amount);
-      h.igst += Number(it.igst_amount);
-      h.totalTax += Number(it.cgst_amount) + Number(it.sgst_amount) + Number(it.igst_amount);
-      hsnMap.set(it.hsn_code, h);
-
-      return {
-        name: it.product?.name ?? "Item",
-        batchNo: it.batch_no || "FEFO",
-        hsnCode: it.hsn_code,
-        uomLabel: Number(it.qty) === 1 ? "item" : "items",
-        qty: Number(it.qty),
-        freeQty: Number(it.free_qty),
-        rate: Number(it.rate),
-        discountPercent: Number(it.discount_percent),
-        taxable: Number(it.taxable_amount),
-        gstPercent: Number(it.gst_percent),
-        cgst: Number(it.cgst_amount),
-        sgst: Number(it.sgst_amount),
-        igst: Number(it.igst_amount),
-        lineTotal: Number(it.line_total),
-      };
-    });
-
-    const ret = retailers.find((r) => r.id === inv.retailer_id) ?? null;
-    setPrintSnapshot({
-      invoiceNo: inv.invoice_no,
-      invoiceDate: inv.invoice_date,
-      invoiceMode: inv.invoice_type,
-      status: inv.status,
-      isInterState: inv.supply_type === "INTER_STATE",
-      retailer: ret,
-      items: mapped,
-      hsnBreakdown: Array.from(hsnMap.values()),
-      subtotal: Number(inv.subtotal_amount),
-      totalDiscount: Number(inv.discount_amount),
-      totalGst: Number(inv.total_gst_amount),
-      roundOff: Number(inv.round_off),
-      grandTotal: Number(inv.grand_total),
-      notes: inv.notes || "",
-    });
+    await buildPrintSnapshotFromDb(inv);
     setTimeout(() => window.print(), 200);
   }
 

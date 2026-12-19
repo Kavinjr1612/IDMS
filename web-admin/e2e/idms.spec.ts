@@ -35,6 +35,18 @@ test.describe.serial("IDMS Web Admin End-to-End Flows", () => {
     }
     tempOwnerId = data.user.id;
 
+    // Ensure profile role is owner explicitly (handle_new_user defaults self-signups to salesman)
+    const { error: profErr } = await admin.from("profiles").upsert({
+      id: tempOwnerId,
+      full_name: "E2E Test Owner",
+      role: "owner",
+      territory_code: "HQ",
+      is_active: true,
+    });
+    if (profErr) {
+      throw new Error(`Failed to promote E2E owner profile: ${profErr.message}`);
+    }
+
     // Record current FY sequence so draft test invoice leaves sequences tidy in cleanup
     const { data: seqRows } = await admin
       .from("invoice_sequences")
