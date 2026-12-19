@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AppLayout } from "@/components/AppLayout";
 import { createClient } from "@/lib/supabase/client";
-import { formatDateIN, formatUomQty } from "@/lib/format";
+import { formatDateIN, formatItemsQty } from "@/lib/format";
 
 interface PurchaseLedgerRow {
   id: string;
@@ -14,9 +14,6 @@ interface PurchaseLedgerRow {
   created_at: string;
   product: {
     name: string;
-    primary_uom: string;
-    secondary_uom: string;
-    conversion_factor: number;
   } | null;
   batch: {
     batch_no: string;
@@ -38,7 +35,7 @@ export default function PurchasesPage() {
         .select(
           `
           id, reference_no, qty_delta_base, balance_after_base, created_at,
-          product:products(name, primary_uom, secondary_uom, conversion_factor),
+          product:products(name),
           batch:product_batches(batch_no, expiry_date)
         `
         )
@@ -120,15 +117,7 @@ export default function PurchasesPage() {
                         {r.batch?.batch_no ?? "—"} · Exp {formatDateIN(r.batch?.expiry_date)}
                       </td>
                       <td className="px-gutter-lg py-gutter-md text-right font-label text-label-md text-on-success-container tabular-nums">
-                        +
-                        {r.product
-                          ? formatUomQty(
-                              r.qty_delta_base,
-                              r.product.primary_uom,
-                              r.product.secondary_uom,
-                              r.product.conversion_factor
-                            )
-                          : r.qty_delta_base}
+                        +{formatItemsQty(r.qty_delta_base)}
                       </td>
                       <td className="px-gutter-lg py-gutter-md text-body-sm tabular-nums">
                         {formatDateIN(r.created_at)}

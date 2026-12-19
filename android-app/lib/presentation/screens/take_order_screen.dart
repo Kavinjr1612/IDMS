@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
@@ -7,18 +8,6 @@ import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/local/app_database.dart';
-
-class _CartLine {
-  final String uomUsed; // 'PRIMARY' | 'SECONDARY'
-  final int qty;
-
-  const _CartLine({this.uomUsed = 'PRIMARY', this.qty = 0});
-
-  _CartLine copyWith({String? uomUsed, int? qty}) => _CartLine(
-        uomUsed: uomUsed ?? this.uomUsed,
-        qty: qty ?? this.qty,
-      );
-}
 
 class TakeOrderScreen extends ConsumerStatefulWidget {
   final String retailerId;
@@ -31,7 +20,8 @@ class TakeOrderScreen extends ConsumerStatefulWidget {
 
 class _TakeOrderScreenState extends ConsumerState<TakeOrderScreen> {
   final _searchController = TextEditingController();
-  final Map<String, _CartLine> _cart = {};
+  final Map<String, int> _cartQty = {};
+  final Map<String, TextEditingController> _qtyControllers = {};
   String _selectedBrand = 'All';
   String _searchQuery = '';
   bool _saving = false;
@@ -51,13 +41,32 @@ class _TakeOrderScreenState extends ConsumerState<TakeOrderScreen> {
   @override
   void dispose() {
     _searchController.dispose();
+    for (final c in _qtyControllers.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  double _unitRate(CachedProduct p, String uomUsed) {
-    if (uomUsed == 'PRIMARY') return p.sellingRate;
-    final factor = p.conversionFactor > 0 ? p.conversionFactor : 1;
-    return double.parse((p.sellingRate / factor).toStringAsFixed(2));
+  TextEditingController _controllerFor(String productId) {
+    return _qtyControllers.putIfAbsent(
+      productId,
+      () => TextEditingController(text: '${_cartQty[productId] ?? 0}'),
+    );
+  }
+
+  void _setProductQty(String productId, int nextQty, {bool syncText = true}) {
+    final clamped = nextQty.clamp(0, 999999);
+    setState(() {
+      _cartQty[productId] = clamped;
+    });
+    if (syncText) {
+      final ctrl = _controllerFor(productId);
+      final text = '$clamped';
+      ctrl.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    }
   }
 
   int _freeQty(CachedProduct p, int qty) {
@@ -67,11 +76,11 @@ class _TakeOrderScreenState extends ConsumerState<TakeOrderScreen> {
 
   Future<void> _saveOrder(List<CachedProduct> products) async {
     if (_saving) return;
-    final activeItems = <MapEntry<CachedProduct, _CartLine>>[];
+    final activeItems = <MapEntry<CachedProduct, int>>[];
     for (final p in products) {
-      final line = _cart[p.id];
-      if (line != null && line.qty > 0) {
-        activeItems.add(MapEntry(p, line));
+      final qty = _cartQty[p.id] ?? 0;
+      if (qty > 0) {
+        activeItems.add(MapEntry(p, qty));
       }
     }
 
@@ -93,10 +102,10 @@ class _TakeOrderScreenState extends ConsumerState<TakeOrderScreen> {
 
       for (final entry in activeItems) {
         final p = entry.key;
-        final line = entry.value;
-        final rate = _unitRate(p, line.uomUsed);
-        final lineTotal = rate * line.qty;
-        final free = _freeQty(p, line.qty);
+        final qty = entry.value;
+        final rate = p.sellingRate;
+        final lineTotal = rate * qty;
+        final free = _freeQty(p, qty);
         orderTotal += lineTotal;
 
         itemCompanions.add(
@@ -104,8 +113,8 @@ class _TakeOrderScreenState extends ConsumerState<TakeOrderScreen> {
             orderClientTxId: clientTxId,
             productId: p.id,
             productName: p.name,
-            uomUsed: line.uomUsed,
-            qty: line.qty.toDouble(),
+            uomUsed: 'PRIMARY',
+            qty: qty.toDouble(),
             freeQty: Value(free.toDouble()),
             unitRate: rate,
             lineTotal: lineTotal,
@@ -167,10 +176,10 @@ class _TakeOrderScreenState extends ConsumerState<TakeOrderScreen> {
     int totalItems = 0;
     double estTotal = 0;
     for (final p in products) {
-      final line = _cart[p.id];
-      if (line != null && line.qty > 0) {
-        totalItems += line.qty;
-        estTotal += line.qty * _unitRate(p, line.uomUsed);
+      final qty = _cartQty[p.id] ?? 0;
+      if (qty > 0) {
+        totalItems += qty;
+        estTotal += qty * p.sellingRate;
       }
     }
 
@@ -323,10 +332,27 @@ class _TakeOrderScreenState extends ConsumerState<TakeOrderScreen> {
               itemCount: filtered.length,
               itemBuilder: (context, idx) {
                 final p = filtered[idx];
-                final line = _cart[p.id] ?? const _CartLine();
-                final rate = _unitRate(p, line.uomUsed);
-                final primaryStock = p.stockAvailableBase ~/ (p.conversionFactor > 0 ? p.conversionFactor : 1);
-                final isLowStock = primaryStock <= 10;
+                final qty = _cartQty[p.id] ?? 0;
+                final free = _freeQty(p, qty);
+                final totalUsed = qty + free;
+                final remainingStock = (p.stockAvailableBase - totalUsed).clamp(0, p.stockAvailableBase);
+                final exceedsStock = totalUsed > p.stockAvailableBase;
+                final isLowStock = remainingStock <= 15;
+                final qtyCtrl = _controllerFor(p.id);
+
+                final stockBg = exceedsStock
+                    ? IdmsColors.errorContainer
+                    : isLowStock
+                        ? IdmsColors.warningContainer
+                        : IdmsColors.successContainer;
+                final stockFg = exceedsStock
+                    ? IdmsColors.onErrorContainer
+                    : isLowStock
+                        ? IdmsColors.onWarningContainer
+                        : IdmsColors.onSuccessContainer;
+                final stockLabel = exceedsStock
+                    ? 'Only ${p.stockAvailableBase} items'
+                    : 'Stock: $remainingStock items';
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 12),
@@ -334,7 +360,9 @@ class _TakeOrderScreenState extends ConsumerState<TakeOrderScreen> {
                   decoration: BoxDecoration(
                     color: IdmsColors.surfaceLowest,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: IdmsColors.outlineVariant),
+                    border: Border.all(
+                      color: exceedsStock ? IdmsColors.error : IdmsColors.outlineVariant,
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -379,7 +407,7 @@ class _TakeOrderScreenState extends ConsumerState<TakeOrderScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '${p.conversionFactor} ${p.secondaryUom}s / ${p.primaryUom} • ${p.brandName}',
+                                  '${p.brandName} • HSN ${p.hsnCode} • ${p.gstPercent.round()}% GST',
                                   style: const TextStyle(
                                     fontSize: 13,
                                     color: IdmsColors.onSurfaceVariant,
@@ -392,19 +420,15 @@ class _TakeOrderScreenState extends ConsumerState<TakeOrderScreen> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
-                              color: isLowStock
-                                  ? IdmsColors.warningContainer
-                                  : IdmsColors.successContainer,
+                              color: stockBg,
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
-                              '${isLowStock ? 'Low' : 'Stock'}: $primaryStock',
+                              stockLabel,
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: isLowStock
-                                    ? IdmsColors.onWarningContainer
-                                    : IdmsColors.onSuccessContainer,
+                                color: stockFg,
                               ),
                             ),
                           ),
@@ -420,44 +444,25 @@ class _TakeOrderScreenState extends ConsumerState<TakeOrderScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                formatINR(rate),
+                                '${formatINR(p.sellingRate, decimals: true)} / item',
                                 style: const TextStyle(
-                                  fontSize: 18,
+                                  fontSize: 17,
                                   fontWeight: FontWeight.w700,
                                   color: IdmsColors.onSurface,
                                 ),
                               ),
-                              const SizedBox(height: 6),
-                              Container(
-                                padding: const EdgeInsets.all(4),
-                                decoration: BoxDecoration(
-                                  color: IdmsColors.surfaceContainer,
-                                  borderRadius: BorderRadius.circular(8),
+                              if (qty > 0)
+                                Text(
+                                  'Line: ${formatINR(qty * p.sellingRate, decimals: true)}${free > 0 ? ' (+$free free)' : ''}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: IdmsColors.primary,
+                                  ),
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    _UnitToggleButton(
-                                      label: p.primaryUom,
-                                      selected: line.uomUsed == 'PRIMARY',
-                                      onTap: () => setState(() {
-                                        _cart[p.id] = line.copyWith(uomUsed: 'PRIMARY');
-                                      }),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    _UnitToggleButton(
-                                      label: p.secondaryUom,
-                                      selected: line.uomUsed == 'SECONDARY',
-                                      onTap: () => setState(() {
-                                        _cart[p.id] = line.copyWith(uomUsed: 'SECONDARY');
-                                      }),
-                                    ),
-                                  ],
-                                ),
-                              ),
                             ],
                           ),
-                          // Large One-Handed 48dp Stepper
+                          // Stepper + Direct Keyboard Quantity Entry
                           Container(
                             decoration: BoxDecoration(
                               color: IdmsColors.surfaceLow,
@@ -465,31 +470,46 @@ class _TakeOrderScreenState extends ConsumerState<TakeOrderScreen> {
                               border: Border.all(color: IdmsColors.outlineVariant),
                             ),
                             child: Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
                                 _StepperButton(
                                   label: '-',
-                                  onTap: () => setState(() {
-                                    final next = (line.qty - 1).clamp(0, 9999);
-                                    _cart[p.id] = line.copyWith(qty: next);
-                                  }),
+                                  onTap: () => _setProductQty(p.id, qty - 1),
                                 ),
                                 SizedBox(
-                                  width: 48,
-                                  child: Text(
-                                    '${line.qty}',
+                                  width: 64,
+                                  height: 48,
+                                  child: TextField(
+                                    controller: qtyCtrl,
+                                    keyboardType: TextInputType.number,
                                     textAlign: TextAlign.center,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                    ],
+                                    onTap: () {
+                                      qtyCtrl.selection = TextSelection(
+                                        baseOffset: 0,
+                                        extentOffset: qtyCtrl.text.length,
+                                      );
+                                    },
+                                    onChanged: (val) {
+                                      final parsed = int.tryParse(val) ?? 0;
+                                      _setProductQty(p.id, parsed, syncText: false);
+                                    },
                                     style: const TextStyle(
                                       fontSize: 18,
                                       fontWeight: FontWeight.w700,
                                       color: IdmsColors.onSurface,
                                     ),
+                                    decoration: const InputDecoration(
+                                      border: InputBorder.none,
+                                      contentPadding: EdgeInsets.symmetric(horizontal: 4),
+                                    ),
                                   ),
                                 ),
                                 _StepperButton(
                                   label: '+',
-                                  onTap: () => setState(() {
-                                    _cart[p.id] = line.copyWith(qty: line.qty + 1);
-                                  }),
+                                  onTap: () => _setProductQty(p.id, qty + 1),
                                 ),
                               ],
                             ),
@@ -527,7 +547,7 @@ class _TakeOrderScreenState extends ConsumerState<TakeOrderScreen> {
                       ),
                     ),
                     Text(
-                      '$totalItems Items | Est. ${formatINR(estTotal)}',
+                      '$totalItems ${totalItems == 1 ? 'Item' : 'Items'} | Est. ${formatINR(estTotal)}',
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
@@ -557,42 +577,6 @@ class _TakeOrderScreenState extends ConsumerState<TakeOrderScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _UnitToggleButton extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _UnitToggleButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 40),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? IdmsColors.primary : IdmsColors.surfaceLowest,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: selected ? IdmsColors.onPrimary : IdmsColors.onSurfaceVariant,
-          ),
-        ),
       ),
     );
   }

@@ -57,6 +57,27 @@ class AppDatabase extends _$AppDatabase {
         b.insertAll(cachedOpenInvoices, openInvoices);
       });
 
+      // Keep local stock reduced for any orders still waiting in PENDING_SYNC
+      final pendingOrders = await (select(localOrders)
+            ..where((t) => t.syncStatus.equals('PENDING_SYNC')))
+          .get();
+      for (final ord in pendingOrders) {
+        final ordItems = await (select(localOrderItems)
+              ..where((t) => t.orderClientTxId.equals(ord.clientTxId)))
+            .get();
+        for (final it in ordItems) {
+          final prod = await (select(cachedProducts)
+                ..where((t) => t.id.equals(it.productId)))
+              .getSingleOrNull();
+          if (prod != null) {
+            final used = (it.qty + it.freeQty).round();
+            final nextStock = (prod.stockAvailableBase - used).clamp(0, prod.stockAvailableBase);
+            await (update(cachedProducts)..where((t) => t.id.equals(it.productId)))
+                .write(CachedProductsCompanion(stockAvailableBase: Value(nextStock)));
+          }
+        }
+      }
+
       await setMeta('last_pull_sync_at', DateTime.now().toUtc().toIso8601String());
     });
   }
@@ -91,6 +112,21 @@ class AppDatabase extends _$AppDatabase {
       await batch((b) {
         b.insertAll(localOrderItems, items);
       });
+
+      // Immediately update local cached stock so Catalog & Take Order reflect booked items
+      for (final it in items) {
+        final pid = it.productId.value;
+        final used = (it.qty.value + (it.freeQty.present ? it.freeQty.value : 0)).round();
+        final prod = await (select(cachedProducts)
+              ..where((t) => t.id.equals(pid)))
+            .getSingleOrNull();
+        if (prod != null && used > 0) {
+          final nextStock = (prod.stockAvailableBase - used).clamp(0, prod.stockAvailableBase);
+          await (update(cachedProducts)..where((t) => t.id.equals(pid)))
+              .write(CachedProductsCompanion(stockAvailableBase: Value(nextStock)));
+        }
+      }
+
       await (update(cachedRetailers)..where((t) => t.id.equals(retailerId)))
           .write(const CachedRetailersCompanion(visitedToday: Value(true)));
     });

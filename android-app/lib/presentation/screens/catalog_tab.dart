@@ -57,8 +57,7 @@ class _CatalogTabState extends ConsumerState<CatalogTab> {
             itemCount: filtered.length,
             itemBuilder: (context, idx) {
               final p = filtered[idx];
-              final primaryStock =
-                  p.stockAvailableBase ~/ (p.conversionFactor > 0 ? p.conversionFactor : 1);
+              final stockCount = p.stockAvailableBase;
               return Container(
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(14),
@@ -97,7 +96,7 @@ class _CatalogTabState extends ConsumerState<CatalogTab> {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          '${formatINR(p.sellingRate)} / ${p.primaryUom}',
+                          '${formatINR(p.sellingRate, decimals: true)} / item',
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 14,
@@ -105,10 +104,13 @@ class _CatalogTabState extends ConsumerState<CatalogTab> {
                           ),
                         ),
                         Text(
-                          'Stock: $primaryStock ${p.primaryUom}',
-                          style: const TextStyle(
+                          'Stock: $stockCount ${stockCount == 1 ? 'item' : 'items'}',
+                          style: TextStyle(
                             fontSize: 12,
-                            color: IdmsColors.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                            color: stockCount <= 15
+                                ? IdmsColors.warning
+                                : IdmsColors.onSurfaceVariant,
                           ),
                         ),
                       ],

@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { AppLayout } from "@/components/AppLayout";
 import { createClient } from "@/lib/supabase/client";
 import { fetchBatchLedger, fetchInventoryData } from "@/services/idms";
-import { formatDateIN, formatINR, formatUomQty } from "@/lib/format";
+import { formatDateIN, formatINR, formatItemsQty } from "@/lib/format";
 import type { Brand, InventoryBatchView, Product, StockLedgerEntry } from "@/types/database";
 
 export default function InventoryPage() {
@@ -41,9 +41,6 @@ export default function InventoryPage() {
   const [pMrp, setPMrp] = useState(0);
   const [pSellingRate, setPSellingRate] = useState(0);
   const [pPurchaseRate, setPPurchaseRate] = useState(0);
-  const [pPrimaryUom, setPPrimaryUom] = useState("Case");
-  const [pSecondaryUom, setPSecondaryUom] = useState("Pouch");
-  const [pConvFactor, setPConvFactor] = useState(12);
   const [pTrackExpiry, setPTrackExpiry] = useState(true);
 
   // Stock Inward Form State
@@ -51,7 +48,6 @@ export default function InventoryPage() {
   const [inBatchNo, setInBatchNo] = useState("");
   const [inExpiry, setInExpiry] = useState("");
   const [inQty, setInQty] = useState(10);
-  const [inUom, setInUom] = useState<"PRIMARY" | "SECONDARY">("PRIMARY");
   const [inRefNo, setInRefNo] = useState("");
   const [inPurchaseRate, setInPurchaseRate] = useState<string>("");
 
@@ -118,9 +114,9 @@ export default function InventoryPage() {
           gst_percent: pGst,
           mrp: pMrp,
           selling_rate: pSellingRate,
-          primary_uom: pPrimaryUom.trim() || "Case",
-          secondary_uom: pSecondaryUom.trim() || "Piece",
-          conversion_factor: Math.max(1, pConvFactor),
+          primary_uom: "Item",
+          secondary_uom: "Item",
+          conversion_factor: 1,
           track_expiry: pTrackExpiry,
         })
         .select("id")
@@ -162,7 +158,7 @@ export default function InventoryPage() {
         p_batch_no: inBatchNo.trim(),
         p_expiry_date: selectedProd.track_expiry ? inExpiry : null,
         p_qty: inQty,
-        p_uom_used: inUom,
+        p_uom_used: "PRIMARY",
         p_reference_no: inRefNo.trim() || "PUR-INWARD",
         p_purchase_rate: isOwner && inPurchaseRate ? Number(inPurchaseRate) : null,
       });
@@ -219,7 +215,7 @@ export default function InventoryPage() {
                 Inventory &amp; Batches
               </h1>
               <p className="font-body text-body-md text-on-surface-muted">
-                Manage SKU conversions, active FEFO batches, and real-time godown stock
+                Manage SKU catalog, active FEFO batches, and real-time godown item stock
               </p>
             </div>
 
@@ -337,11 +333,6 @@ export default function InventoryPage() {
                     </th>
                     <th scope="col" className="px-gutter-sm py-gutter-sm">
                       <span className="font-label text-label-sm text-on-surface-muted">
-                        Unit Conversion
-                      </span>
-                    </th>
-                    <th scope="col" className="px-gutter-sm py-gutter-sm">
-                      <span className="font-label text-label-sm text-on-surface-muted">
                         Active Batch
                       </span>
                     </th>
@@ -371,7 +362,7 @@ export default function InventoryPage() {
                   {filteredBatches.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={8}
+                        colSpan={7}
                         className="px-gutter-md py-gutter-xl text-center font-body text-body-md text-on-surface-subtle"
                       >
                         {loading
@@ -419,11 +410,6 @@ export default function InventoryPage() {
                             </div>
                           </td>
                           <td className="px-gutter-sm py-gutter-md">
-                            <span className="font-body text-body-sm text-on-surface-muted">
-                              1 {b.primary_uom} = {b.conversion_factor} {b.secondary_uom}s
-                            </span>
-                          </td>
-                          <td className="px-gutter-sm py-gutter-md">
                             <span className="font-mono text-mono-sm text-on-surface">
                               {b.batch_no}
                             </span>
@@ -443,12 +429,7 @@ export default function InventoryPage() {
                                 b.stock_status === "low" ? "text-danger" : "text-on-surface"
                               }`}
                             >
-                              {formatUomQty(
-                                b.qty_available_base,
-                                b.primary_uom,
-                                b.secondary_uom,
-                                b.conversion_factor
-                              )}
+                              {formatItemsQty(b.qty_available_base)}
                             </span>
                           </td>
                           <td className="px-gutter-sm py-gutter-md text-right">
@@ -509,12 +490,7 @@ export default function InventoryPage() {
                     Closing Balance
                   </span>
                   <span className="font-title text-title-sm text-on-surface tabular-nums">
-                    {formatUomQty(
-                      selectedBatch.qty_available_base,
-                      selectedBatch.primary_uom,
-                      selectedBatch.secondary_uom,
-                      selectedBatch.conversion_factor
-                    )}
+                    {formatItemsQty(selectedBatch.qty_available_base)}
                   </span>
                 </div>
                 {selectedBatch.expiry_date && (
@@ -563,12 +539,7 @@ export default function InventoryPage() {
                             }`}
                           >
                             {isIn ? "+" : ""}
-                            {formatUomQty(
-                              entry.qty_delta_base,
-                              selectedBatch.primary_uom,
-                              selectedBatch.secondary_uom,
-                              selectedBatch.conversion_factor
-                            )}
+                            {formatItemsQty(entry.qty_delta_base)}
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-gutter-sm">
@@ -699,7 +670,7 @@ export default function InventoryPage() {
               </div>
               <div className="flex flex-col gap-1">
                 <label className="font-label text-label-sm text-on-surface-muted">
-                  MRP (Primary UOM ₹)
+                  MRP (Per Item ₹)
                 </label>
                 <input
                   type="number"
@@ -711,7 +682,7 @@ export default function InventoryPage() {
               </div>
               <div className="flex flex-col gap-1">
                 <label className="font-label text-label-sm text-on-surface-muted">
-                  Selling Rate (₹) *
+                  Selling Rate (Per Item ₹) *
                 </label>
                 <input
                   required
@@ -736,44 +707,7 @@ export default function InventoryPage() {
                   />
                 </div>
               )}
-              <div className="flex flex-col gap-1">
-                <label className="font-label text-label-sm text-on-surface-muted">
-                  Primary UOM
-                </label>
-                <input
-                  required
-                  type="text"
-                  value={pPrimaryUom}
-                  onChange={(e) => setPPrimaryUom(e.target.value)}
-                  className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label className="font-label text-label-sm text-on-surface-muted">
-                  Secondary UOM
-                </label>
-                <input
-                  required
-                  type="text"
-                  value={pSecondaryUom}
-                  onChange={(e) => setPSecondaryUom(e.target.value)}
-                  className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label className="font-label text-label-sm text-on-surface-muted">
-                  Conversion Factor (1 Primary = ? Secondary)
-                </label>
-                <input
-                  required
-                  min={1}
-                  type="number"
-                  value={pConvFactor}
-                  onChange={(e) => setPConvFactor(Math.max(1, Number(e.target.value)))}
-                  className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
-                />
-              </div>
-              <div className="flex items-center gap-gutter-sm pt-gutter-md">
+              <div className="col-span-2 flex items-center gap-gutter-sm pt-gutter-sm">
                 <input
                   id="track-exp"
                   type="checkbox"
@@ -871,35 +805,18 @@ export default function InventoryPage() {
                   </div>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-gutter-md">
-                <div className="flex flex-col gap-1">
-                  <label className="font-label text-label-sm text-on-surface-muted">
-                    Quantity *
-                  </label>
-                  <input
-                    required
-                    min={1}
-                    type="number"
-                    value={inQty}
-                    onChange={(e) => setInQty(Number(e.target.value))}
-                    className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="font-label text-label-sm text-on-surface-muted">Unit</label>
-                  <select
-                    value={inUom}
-                    onChange={(e) => setInUom(e.target.value as "PRIMARY" | "SECONDARY")}
-                    className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
-                  >
-                    <option value="PRIMARY">
-                      {selectedInwardProduct?.primary_uom ?? "Case"}
-                    </option>
-                    <option value="SECONDARY">
-                      {selectedInwardProduct?.secondary_uom ?? "Piece"}
-                    </option>
-                  </select>
-                </div>
+              <div className="flex flex-col gap-1">
+                <label className="font-label text-label-sm text-on-surface-muted">
+                  Quantity (Items) *
+                </label>
+                <input
+                  required
+                  min={1}
+                  type="number"
+                  value={inQty}
+                  onChange={(e) => setInQty(Number(e.target.value))}
+                  className="px-gutter-sm py-gutter-xs bg-surface-canvas border border-outline-subtle rounded text-body-sm"
+                />
               </div>
               <div className="flex flex-col gap-1">
                 <label className="font-label text-label-sm text-on-surface-muted">

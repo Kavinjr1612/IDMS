@@ -38,23 +38,10 @@ export function formatDateIN(dateInput: string | Date | null | undefined): strin
   });
 }
 
-export function formatUomQty(
-  baseQty: number,
-  primaryUom: string,
-  secondaryUom: string,
-  conversionFactor: number
-): string {
-  const factor = Math.max(conversionFactor || 1, 1);
-  const abs = Math.abs(baseQty);
-  const primary = Math.floor(abs / factor);
-  const rem = abs % factor;
-  const sign = baseQty < 0 ? "-" : "";
-  const pLabel = primary === 1 ? primaryUom : `${primaryUom}s`;
-  const sLabel = rem === 1 ? secondaryUom : `${secondaryUom}s`;
-
-  if (primary > 0 && rem > 0) return `${sign}${primary} ${pLabel} + ${rem} ${sLabel}`;
-  if (primary > 0) return `${sign}${primary} ${pLabel}`;
-  return `${sign}${rem} ${sLabel}`;
+export function formatItemsQty(qty: number): string {
+  const rounded = Math.round(qty);
+  const abs = Math.abs(rounded);
+  return `${rounded} ${abs === 1 ? "item" : "items"}`;
 }
 
 export function getInitials(name: string | null | undefined): string {

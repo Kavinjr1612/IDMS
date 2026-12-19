@@ -8,7 +8,7 @@ import {
   formatDateIN,
   formatINRCompact,
   formatINRWhole,
-  formatUomQty,
+  formatItemsQty,
 } from "@/lib/format";
 import type {
   DashboardKPIs,
@@ -383,14 +383,7 @@ export default function DashboardPage() {
                             {item.batch_no}
                           </span>
                           <span className="font-body text-body-sm text-on-surface-subtle tabular-nums">
-                            ·{" "}
-                            {formatUomQty(
-                              item.qty_available_base,
-                              item.primary_uom,
-                              item.secondary_uom,
-                              item.conversion_factor
-                            )}{" "}
-                            left
+                            · {formatItemsQty(item.qty_available_base)} left
                           </span>
                         </div>
                       </div>

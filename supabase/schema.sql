@@ -104,8 +104,8 @@ CREATE TABLE IF NOT EXISTS public.products (
   gst_percent NUMERIC(5,2) NOT NULL CHECK (gst_percent IN (0, 5, 12, 18, 28)),
   mrp NUMERIC(12,2) NOT NULL CHECK (mrp >= 0),
   selling_rate NUMERIC(12,2) NOT NULL CHECK (selling_rate >= 0), -- Rate per primary UOM (e.g. Case)
-  primary_uom TEXT NOT NULL DEFAULT 'Case',
-  secondary_uom TEXT NOT NULL DEFAULT 'Piece',
+  primary_uom TEXT NOT NULL DEFAULT 'Item',
+  secondary_uom TEXT NOT NULL DEFAULT 'Item',
   conversion_factor INTEGER NOT NULL DEFAULT 1 CHECK (conversion_factor >= 1),
   track_expiry BOOLEAN NOT NULL DEFAULT TRUE,
   low_stock_threshold_base INTEGER NOT NULL DEFAULT 24 CHECK (low_stock_threshold_base >= 0),

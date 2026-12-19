@@ -254,22 +254,6 @@ function BillingWorkspace() {
     setOpenDropdownUid(null);
   }
 
-  function handleUnitChange(uid: string, nextUom: "PRIMARY" | "SECONDARY") {
-    setRows((prev) =>
-      prev.map((r) => {
-        if (r.uid !== uid || r.uomUsed === nextUom) return r;
-        const prod = productMap.get(r.productId);
-        if (!prod) return { ...r, uomUsed: nextUom };
-        const factor = Math.max(prod.conversion_factor || 1, 1);
-        const nextRate =
-          nextUom === "PRIMARY"
-            ? Number(prod.selling_rate)
-            : Number((Number(prod.selling_rate) / factor).toFixed(2));
-        return { ...r, uomUsed: nextUom, rate: nextRate };
-      })
-    );
-  }
-
   function removeRow(uid: string) {
     setRows((prev) => (prev.length > 1 ? prev.filter((r) => r.uid !== uid) : prev));
   }
@@ -411,10 +395,7 @@ function BillingWorkspace() {
               name: prod?.name ?? r.query,
               batchNo: fefo?.batch_no ?? "FEFO",
               hsnCode: r.hsnCode,
-              uomLabel:
-                r.uomUsed === "PRIMARY"
-                  ? prod?.primary_uom ?? "Case"
-                  : prod?.secondary_uom ?? "Piece",
+              uomLabel: r.qty === 1 ? "item" : "items",
               qty: r.qty,
               freeQty: r.freeQty,
               rate: r.rate,
@@ -486,7 +467,7 @@ function BillingWorkspace() {
     const { data: itemsData } = await supabase
       .from("invoice_items")
       .select(
-        "batch_no, hsn_code, uom_used, qty, free_qty, rate, discount_percent, taxable_amount, gst_percent, cgst_amount, sgst_amount, igst_amount, line_total, product:products(name, primary_uom, secondary_uom)"
+        "batch_no, hsn_code, uom_used, qty, free_qty, rate, discount_percent, taxable_amount, gst_percent, cgst_amount, sgst_amount, igst_amount, line_total, product:products(name)"
       )
       .eq("invoice_id", inv.id);
 
@@ -504,7 +485,7 @@ function BillingWorkspace() {
       sgst_amount: number;
       igst_amount: number;
       line_total: number;
-      product: { name: string; primary_uom: string; secondary_uom: string } | null;
+      product: { name: string } | null;
     }>;
 
     const hsnMap = new Map<
@@ -531,10 +512,7 @@ function BillingWorkspace() {
         name: it.product?.name ?? "Item",
         batchNo: it.batch_no || "FEFO",
         hsnCode: it.hsn_code,
-        uomLabel:
-          it.uom_used === "PRIMARY"
-            ? it.product?.primary_uom ?? "Case"
-            : it.product?.secondary_uom ?? "Piece",
+        uomLabel: Number(it.qty) === 1 ? "item" : "items",
         qty: Number(it.qty),
         freeQty: Number(it.free_qty),
         rate: Number(it.rate),
@@ -605,10 +583,7 @@ function BillingWorkspace() {
           name: prod?.name ?? r.query,
           batchNo: fefo?.batch_no ?? "FEFO",
           hsnCode: r.hsnCode,
-          uomLabel:
-            r.uomUsed === "PRIMARY"
-              ? prod?.primary_uom ?? "Case"
-              : prod?.secondary_uom ?? "Piece",
+          uomLabel: r.qty === 1 ? "item" : "items",
           qty: r.qty,
           freeQty: r.freeQty,
           rate: r.rate,
@@ -842,11 +817,8 @@ function BillingWorkspace() {
                   <th scope="col" className="px-gutter-xs py-gutter-sm w-16">
                     <span className="font-label text-label-sm text-on-surface-muted">HSN</span>
                   </th>
-                  <th scope="col" className="px-gutter-xs py-gutter-sm w-24">
-                    <span className="font-label text-label-sm text-on-surface-muted">Unit</span>
-                  </th>
-                  <th scope="col" className="px-gutter-xs py-gutter-sm w-14 text-right">
-                    <span className="font-label text-label-sm text-on-surface-muted">Qty</span>
+                  <th scope="col" className="px-gutter-xs py-gutter-sm w-20 text-right">
+                    <span className="font-label text-label-sm text-on-surface-muted">Items</span>
                   </th>
                   <th scope="col" className="px-gutter-xs py-gutter-sm w-14 text-right">
                     <span className="font-label text-label-sm text-on-surface-muted">Free</span>
@@ -880,7 +852,6 @@ function BillingWorkspace() {
                 }}
               >
                 {rows.map((row, idx) => {
-                  const prod = productMap.get(row.productId);
                   const fefo = row.productId ? fefoBatchByProduct.get(row.productId) : undefined;
                   const matches =
                     openDropdownUid === row.uid
@@ -951,7 +922,7 @@ function BillingWorkspace() {
                                       {formatINR(p.selling_rate)}
                                     </p>
                                     <p className="font-body text-body-sm text-on-surface-subtle">
-                                      {b ? `Stock: ${b.qty_primary} ${p.primary_uom}` : "No Stock"}
+                                      {b ? `Stock: ${b.qty_available_base} items` : "No Stock"}
                                     </p>
                                   </div>
                                 </button>
@@ -981,18 +952,6 @@ function BillingWorkspace() {
                         />
                       </td>
                       <td className="px-gutter-xs py-gutter-sm">
-                        <select
-                          value={row.uomUsed}
-                          onChange={(e) =>
-                            handleUnitChange(row.uid, e.target.value as "PRIMARY" | "SECONDARY")
-                          }
-                          className="w-24 px-gutter-xs py-gutter-xs bg-surface-canvas border border-outline-subtle rounded-sm text-body-sm font-body text-on-surface focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                        >
-                          <option value="PRIMARY">{prod?.primary_uom ?? "Case"}</option>
-                          <option value="SECONDARY">{prod?.secondary_uom ?? "Piece"}</option>
-                        </select>
-                      </td>
-                      <td className="px-gutter-xs py-gutter-sm">
                         <input
                           type="number"
                           min={0}
@@ -1000,7 +959,7 @@ function BillingWorkspace() {
                           onChange={(e) =>
                             updateRow(row.uid, { qty: Math.max(0, Number(e.target.value)) })
                           }
-                          className="w-14 text-right px-gutter-xs py-gutter-xs bg-surface-canvas border border-outline-subtle rounded-sm text-body-sm font-body text-on-surface tabular-nums focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                          className="w-20 text-right px-gutter-xs py-gutter-xs bg-surface-canvas border border-outline-subtle rounded-sm text-body-sm font-body text-on-surface tabular-nums focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
                         />
                       </td>
                       <td className="px-gutter-xs py-gutter-sm">
